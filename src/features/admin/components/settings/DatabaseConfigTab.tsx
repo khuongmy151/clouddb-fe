@@ -1,18 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Database,
-  Plus,
-  Pencil,
-  Trash2,
-  Layers,
-  Cpu,
-  HardDrive,
-  Server,
-  Calendar,
-  AlertTriangle,
-  EyeOff,
-  Loader2,
-} from 'lucide-react';
+import { Plus, Loader2 } from 'lucide-react';
 import type {
   TypeDatabase,
   DatabaseVersion,
@@ -20,13 +7,13 @@ import type {
   TypeDatabasePayload,
   OptionDatabasePayload,
 } from '../../types/dbConfig';
-import { getDbLogo, formatDateTime } from './mockDbConfigData';
 import { dbConfigApi, getErrorMessage } from '../../api/dbConfigApi';
-import ToggleSwitch from './ToggleSwitch';
 import TypeDbModal from './TypeDbModal';
 import VersionModal from './VersionModal';
 import OptionDbModal from './OptionDbModal';
 import ConfirmDeleteModal from './ConfirmDeleteModal';
+import TypeDbCardGrid from './dbconfig/TypeDbCardGrid';
+import TypeDbDetailPanel from './dbconfig/TypeDbDetailPanel';
 
 type DeleteTarget =
   | { kind: 'type'; item: TypeDatabase }
@@ -41,8 +28,7 @@ export default function DatabaseConfigTab() {
   const [options, setOptions] = useState<OptionDatabase[]>([]);
 
   // ===== Loading =====
-  const [loadingTypes, setLoadingTypes] = useState(true);
-  const [loadingChildren, setLoadingChildren] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [togglingIds, setTogglingIds] = useState<Set<string>>(new Set());
 
   // ===== Selection =====
@@ -84,63 +70,57 @@ export default function DatabaseConfigTab() {
     [options, selectedTypeId]
   );
 
-  // ==================== LOAD DATA ====================
-  const loadTypes = useCallback(async () => {
-    setLoadingTypes(true);
+  // ==================== LOAD ALL DATA ====================
+  const loadAllData = useCallback(async () => {
+    setLoading(true);
     try {
-      const data = await dbConfigApi.getAllTypes();
-      setTypeDbs(data);
-      setSelectedTypeId((prev) => prev ?? data[0]?.id ?? null);
-    } catch (err) {
-      alert(getErrorMessage(err));
-    } finally {
-      setLoadingTypes(false);
-    }
-  }, []);
+      const types = await dbConfigApi.getAllTypes();
+      setTypeDbs(types);
+      setSelectedTypeId((prev) => prev ?? types[0]?.id ?? null);
 
-  const loadChildren = useCallback(async (idTypeDB: number) => {
-    setLoadingChildren(true);
-    try {
-      const [v, o] = await Promise.all([
-        dbConfigApi.getVersionsByType(idTypeDB),
-        dbConfigApi.getOptionsByType(idTypeDB),
-      ]);
-      setVersions((prev) => [...prev.filter((x) => x.idTypeDB !== idTypeDB), ...v]);
-      setOptions((prev) => [...prev.filter((x) => x.idTypeDB !== idTypeDB), ...o]);
+      const childrenResults = await Promise.all(
+        types.map(async (t) => {
+          const [v, o] = await Promise.all([
+            dbConfigApi.getVersionsByType(t.id),
+            dbConfigApi.getOptionsByType(t.id),
+          ]);
+          return { v, o };
+        })
+      );
+
+      setVersions(childrenResults.flatMap((r) => r.v));
+      setOptions(childrenResults.flatMap((r) => r.o));
     } catch (err) {
       alert(getErrorMessage(err));
     } finally {
-      setLoadingChildren(false);
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadTypes();
-  }, [loadTypes]);
-
-  useEffect(() => {
-    if (selectedTypeId != null) {
-      loadChildren(selectedTypeId);
-    }
-  }, [selectedTypeId, loadChildren]);
+    loadAllData();
+  }, [loadAllData]);
 
   // ==================== WARNING ====================
-  const getConfigWarning = (typeDb: TypeDatabase): string | null => {
-    if (!typeDb.isActive) return null;
-    const activeVersions = versions.filter(
-      (v) => v.idTypeDB === typeDb.id && v.isActive
-    ).length;
-    const activeOptions = options.filter(
-      (o) => o.idTypeDB === typeDb.id && o.isActive
-    ).length;
+  const getConfigWarning = useCallback(
+    (typeDb: TypeDatabase): string | null => {
+      if (!typeDb.isActive) return null;
+      const activeVersions = versions.filter(
+        (v) => v.idTypeDB === typeDb.id && v.isActive
+      ).length;
+      const activeOptions = options.filter(
+        (o) => o.idTypeDB === typeDb.id && o.isActive
+      ).length;
 
-    if (activeVersions === 0 && activeOptions === 0) {
-      return 'Chưa có phiên bản và gói cấu hình nào đang bật.';
-    }
-    if (activeVersions === 0) return 'Chưa có phiên bản nào đang bật.';
-    if (activeOptions === 0) return 'Chưa có gói cấu hình nào đang bật.';
-    return null;
-  };
+      if (activeVersions === 0 && activeOptions === 0) {
+        return 'Chưa có phiên bản và gói cấu hình nào đang bật.';
+      }
+      if (activeVersions === 0) return 'Chưa có phiên bản nào đang bật.';
+      if (activeOptions === 0) return 'Chưa có gói cấu hình nào đang bật.';
+      return null;
+    },
+    [versions, options]
+  );
 
   const selectedTypeWarning = selectedType ? getConfigWarning(selectedType) : null;
 
@@ -333,6 +313,8 @@ export default function DatabaseConfigTab() {
         await dbConfigApi.deleteType(deleteTarget.item.id);
         const remaining = typeDbs.filter((t) => t.id !== deleteTarget.item.id);
         setTypeDbs(remaining);
+        setVersions((prev) => prev.filter((v) => v.idTypeDB !== deleteTarget.item.id));
+        setOptions((prev) => prev.filter((o) => o.idTypeDB !== deleteTarget.item.id));
         if (selectedTypeId === deleteTarget.item.id) {
           setSelectedTypeId(remaining[0]?.id ?? null);
         }
@@ -378,7 +360,7 @@ export default function DatabaseConfigTab() {
   })();
 
   // ==================== RENDER ====================
-  if (loadingTypes) {
+  if (loading) {
     return (
       <div className="flex items-center justify-center py-16 text-gray-500 gap-2">
         <Loader2 className="w-5 h-5 animate-spin" />
@@ -408,407 +390,40 @@ export default function DatabaseConfigTab() {
         </button>
       </div>
 
-      {/* ==================== MASTER: DANH SÁCH TYPE DATABASE ==================== */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
-        {typeDbs.map((db) => {
-          const isSelected = db.id === selectedTypeId;
-          const logo = getDbLogo(db.name);
-          const versionCount = versions.filter((v) => v.idTypeDB === db.id).length;
-          const optionCount = options.filter((o) => o.idTypeDB === db.id).length;
-          const cardWarning = getConfigWarning(db);
-          const canDelete = db.dbCount === 0;
+      {/* Master: Lưới card loại DB */}
+      <TypeDbCardGrid
+        typeDbs={typeDbs}
+        versions={versions}
+        options={options}
+        selectedTypeId={selectedTypeId}
+        getConfigWarning={getConfigWarning}
+        isToggling={isToggling}
+        onSelect={setSelectedTypeId}
+        onToggleActive={toggleTypeActive}
+        onEdit={openEditType}
+        onDelete={(item, e) => openDelete({ kind: 'type', item }, e)}
+      />
 
-          return (
-            <div
-              key={db.id}
-              onClick={() => setSelectedTypeId(db.id)}
-              className={`group relative rounded-xl border p-4 cursor-pointer transition-all ${
-                isSelected
-                  ? 'border-blue-500 bg-blue-50/40 ring-2 ring-blue-100'
-                  : 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/50'
-              } ${!db.isActive ? 'opacity-75' : ''}`}
-            >
-              {/* Hàng trên: Logo + Tên + Toggle */}
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-lg bg-white border border-gray-200 flex items-center justify-center shrink-0 overflow-hidden p-1.5">
-                    {logo ? (
-                      <img
-                        src={logo}
-                        alt={db.name}
-                        className="w-full h-full object-contain"
-                      />
-                    ) : (
-                      <Database className="w-5 h-5 text-blue-600" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <h3 className="font-semibold text-sm text-gray-900 truncate">
-                        {db.name}
-                      </h3>
-                      {cardWarning && (
-                        <span title={cardWarning} className="text-amber-500 shrink-0">
-                          <AlertTriangle className="w-3.5 h-3.5" />
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-mono font-medium bg-gray-100 text-gray-700">
-                        :{db.port}
-                      </span>
-                      <span
-                        className={`inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium ${
-                          db.dbCount > 0
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : 'bg-gray-100 text-gray-500'
-                        }`}
-                      >
-                        {db.dbCount} DB
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <ToggleSwitch
-                  checked={db.isActive}
-                  onChange={() => toggleTypeActive(db)}
-                  disabled={isToggling(`type-${db.id}`)}
-                  title={db.isActive ? 'Đang bật – Nhấn để tắt' : 'Đang tắt – Nhấn để bật'}
-                />
-              </div>
-
-              {/* Cảnh báo ngắn nếu đang bật nhưng thiếu con active */}
-              {cardWarning && (
-                <div className="mt-2.5 px-2 py-1 rounded bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
-                  {cardWarning}
-                </div>
-              )}
-
-              {/* Hàng dưới: Thống kê + Sửa/Xóa */}
-              <div className="mt-3 pt-2.5 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
-                <span>
-                  {versionCount} ver · {optionCount} gói
-                </span>
-                <div className="flex items-center gap-0.5">
-                  <button
-                    onClick={(e) => openEditType(db, e)}
-                    title="Sửa tên / Port"
-                    className="p-1 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded transition"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={(e) => {
-                      if (!canDelete) {
-                        e.stopPropagation();
-                        return;
-                      }
-                      openDelete({ kind: 'type', item: db }, e);
-                    }}
-                    disabled={!canDelete}
-                    title={
-                      canDelete
-                        ? 'Xóa loại DB'
-                        : `Không thể xóa vì có ${db.dbCount} DB đang liên kết (hãy tắt toggle)`
-                    }
-                    className={`p-1 rounded transition ${
-                      canDelete
-                        ? 'text-gray-400 hover:text-red-600 hover:bg-red-50'
-                        : 'text-gray-300 cursor-not-allowed'
-                    }`}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* ==================== DETAIL: VERSION & OPTION CỦA DB ĐANG CHỌN ==================== */}
+      {/* Detail: Version & Option của DB đang chọn */}
       {selectedType ? (
-        <div className="rounded-xl border border-gray-200 bg-white overflow-hidden">
-          {/* Thanh thông tin DB đang chọn */}
-          <div className="px-5 py-4 bg-gray-50/70 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="text-sm font-semibold text-gray-900">
-                {selectedType.name}
-              </div>
-              <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-blue-100 text-blue-700 font-medium">
-                Port {selectedType.port}
-              </span>
-              <span
-                className={`text-xs px-2 py-0.5 rounded-md font-medium ${
-                  selectedType.isActive
-                    ? 'bg-emerald-100 text-emerald-700'
-                    : 'bg-gray-200 text-gray-600'
-                }`}
-              >
-                {selectedType.isActive ? 'Đang hoạt động' : 'Đang tạm tắt'}
-              </span>
-              <span className="text-xs px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-medium">
-                {selectedType.dbCount} database liên kết
-              </span>
-              <span className="inline-flex items-center gap-1 text-xs text-gray-500">
-                <Calendar className="w-3.5 h-3.5" />
-                {formatDateTime(selectedType.createdAt)}
-              </span>
-            </div>
-
-            <button
-              onClick={() => openEditType(selectedType)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-700 hover:bg-blue-50 px-2.5 py-1.5 rounded-lg transition"
-            >
-              <Pencil className="w-3.5 h-3.5" />
-              Sửa tên / Port
-            </button>
-          </div>
-
-          {/* Banner trạng thái của DB đang chọn */}
-          {!selectedType.isActive && (
-            <div className="px-5 py-3 bg-slate-50 border-b border-gray-200 flex items-center gap-2.5 text-xs text-slate-600">
-              <EyeOff className="w-4 h-4 shrink-0 text-slate-500" />
-              <span>
-                <strong>{selectedType.name}</strong> đang tạm tắt và ẩn khỏi màn hình tạo Database của người dùng. Trạng thái bật/tắt của các phiên bản và gói bên dưới vẫn được giữ nguyên.
-              </span>
-            </div>
-          )}
-
-          {selectedTypeWarning && (
-            <div className="px-5 py-3 bg-amber-50 border-b border-amber-200 flex items-center gap-2.5 text-xs text-amber-800">
-              <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
-              <span>
-                <strong>Cảnh báo cấu hình:</strong> {selectedType.name} đang bật nhưng{' '}
-                {selectedTypeWarning.toLowerCase()} Người dùng sẽ không thể khởi tạo mới cho đến khi có ít nhất 1 phiên bản và 1 gói cấu hình được bật.
-              </span>
-            </div>
-          )}
-
-          {/* Sub-tabs */}
-          <div className="px-5 border-b border-gray-200 flex items-center justify-between gap-4">
-            <div className="flex gap-6">
-              <button
-                onClick={() => setDetailTab('versions')}
-                className={`py-3 text-sm font-medium border-b-2 transition flex items-center gap-2 ${
-                  detailTab === 'versions'
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-gray-500 hover:text-gray-700'
-                }`}
-              >
-                <Layers className="w-4 h-4" />
-                Phiên bản
-                <span className="px-1.5 py-0.5 text-xs rounded-full bg-gray-100 text-gray-600">
-                  {filteredVersions.filter((v) => v.isActive).length}/{filteredVersions.length}
-                </span>
-              </button>
-
-              <button
-                onClick={() => setDetailTab('options')}
-                className={`py-3 text-sm font-medium border-b-2 transition flex items-center gap-2 ${
-                  detailTab === 'options'
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-gray-500 hover:text-gray-700'
-                }`}
-              >
-                <Server className="w-4 h-4" />
-                Gói cấu hình
-                <span className="px-1.5 py-0.5 text-xs rounded-full bg-gray-100 text-gray-600">
-                  {filteredOptions.filter((o) => o.isActive).length}/{filteredOptions.length}
-                </span>
-              </button>
-            </div>
-
-            <button
-              onClick={detailTab === 'versions' ? openAddVersion : openAddOption}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-600 hover:bg-blue-50 border border-blue-200 rounded-lg transition"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              {detailTab === 'versions' ? 'Thêm phiên bản' : 'Thêm gói cấu hình'}
-            </button>
-          </div>
-
-          {/* Loading khi đổi type */}
-          {loadingChildren ? (
-            <div className="py-10 text-center text-sm text-gray-400 flex items-center justify-center gap-2">
-              <Loader2 className="w-4 h-4 animate-spin" />
-              Đang tải dữ liệu...
-            </div>
-          ) : (
-            <>
-              {/* ===== BẢNG VERSION ===== */}
-              {detailTab === 'versions' && (
-                <div className="overflow-x-auto">
-                  {filteredVersions.length === 0 ? (
-                    <div className="py-10 text-center text-sm text-gray-400">
-                      Chưa có phiên bản nào cho {selectedType.name}. Nhấn "Thêm phiên bản" để tạo mới.
-                    </div>
-                  ) : (
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="bg-gray-50 text-xs font-medium text-gray-500 uppercase tracking-wider border-b border-gray-100">
-                          <th className="px-5 py-3 w-20">ID</th>
-                          <th className="px-5 py-3">Phiên bản</th>
-                          <th className="px-5 py-3">Trạng thái</th>
-                          <th className="px-5 py-3">Ngày tạo</th>
-                          <th className="px-5 py-3 text-right w-32">Thao tác</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100 text-sm">
-                        {filteredVersions.map((v) => (
-                          <tr
-                            key={v.id}
-                            className={`hover:bg-gray-50/60 ${!v.isActive ? 'opacity-60' : ''}`}
-                          >
-                            <td className="px-5 py-3 text-gray-400 font-mono text-xs">
-                              #{v.id}
-                            </td>
-                            <td className="px-5 py-3 font-medium text-gray-900">
-                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-800 font-mono text-xs">
-                                {v.versionDatabase}
-                              </span>
-                            </td>
-                            <td className="px-5 py-3">
-                              <div className="inline-flex items-center gap-2">
-                                <ToggleSwitch
-                                  checked={v.isActive}
-                                  onChange={() => toggleVersionActive(v)}
-                                  disabled={isToggling(`version-${v.id}`)}
-                                />
-                                <span
-                                  className={`text-xs font-medium ${
-                                    v.isActive ? 'text-emerald-600' : 'text-gray-400'
-                                  }`}
-                                >
-                                  {v.isActive ? 'Đang bật' : 'Đang tắt'}
-                                </span>
-                              </div>
-                            </td>
-                            <td className="px-5 py-3 text-gray-500">
-                              {formatDateTime(v.createdAt)}
-                            </td>
-                            <td className="px-5 py-3 text-right">
-                              <div className="inline-flex items-center gap-1">
-                                <button
-                                  onClick={() => openEditVersion(v)}
-                                  className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition"
-                                  title="Sửa phiên bản"
-                                >
-                                  <Pencil className="w-4 h-4" />
-                                </button>
-                                <button
-                                  onClick={() =>
-                                    openDelete({ kind: 'version', item: v })
-                                  }
-                                  className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-md transition"
-                                  title="Xóa phiên bản"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
-              )}
-
-              {/* ===== BẢNG OPTION DATABASE ===== */}
-              {detailTab === 'options' && (
-                <div className="overflow-x-auto">
-                  {filteredOptions.length === 0 ? (
-                    <div className="py-10 text-center text-sm text-gray-400">
-                      Chưa có gói cấu hình nào cho {selectedType.name}. Nhấn "Thêm gói cấu hình" để tạo mới.
-                    </div>
-                  ) : (
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="bg-gray-50 text-xs font-medium text-gray-500 uppercase tracking-wider border-b border-gray-100">
-                          <th className="px-5 py-3">Tên gói</th>
-                          <th className="px-5 py-3">CPU</th>
-                          <th className="px-5 py-3">RAM</th>
-                          <th className="px-5 py-3">Storage</th>
-                          <th className="px-5 py-3">Trạng thái</th>
-                          <th className="px-5 py-3">Ngày tạo</th>
-                          <th className="px-5 py-3 text-right w-28">Thao tác</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100 text-sm">
-                        {filteredOptions.map((o) => (
-                          <tr
-                            key={o.id}
-                            className={`hover:bg-gray-50/60 ${!o.isActive ? 'opacity-60' : ''}`}
-                          >
-                            <td className="px-5 py-3 font-medium text-gray-900">
-                              {o.name}
-                            </td>
-                            <td className="px-5 py-3 text-gray-700">
-                              <span className="inline-flex items-center gap-1.5">
-                                <Cpu className="w-3.5 h-3.5 text-gray-400" />
-                                {o.cpu} vCPU
-                              </span>
-                            </td>
-                            <td className="px-5 py-3 text-gray-700">
-                              {o.ram} GB
-                            </td>
-                            <td className="px-5 py-3 text-gray-700">
-                              <span className="inline-flex items-center gap-1.5">
-                                <HardDrive className="w-3.5 h-3.5 text-gray-400" />
-                                {o.storage} GB
-                              </span>
-                            </td>
-                            <td className="px-5 py-3">
-                              <div className="inline-flex items-center gap-2">
-                                <ToggleSwitch
-                                  checked={o.isActive}
-                                  onChange={() => toggleOptionActive(o)}
-                                  disabled={isToggling(`option-${o.id}`)}
-                                />
-                                <span
-                                  className={`text-xs font-medium ${
-                                    o.isActive ? 'text-emerald-600' : 'text-gray-400'
-                                  }`}
-                                >
-                                  {o.isActive ? 'Đang bật' : 'Đang tắt'}
-                                </span>
-                              </div>
-                            </td>
-                            <td className="px-5 py-3 text-gray-500">
-                              {formatDateTime(o.createdAt)}
-                            </td>
-                            <td className="px-5 py-3 text-right">
-                              <div className="inline-flex items-center gap-1">
-                                <button
-                                  onClick={() => openEditOption(o)}
-                                  className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition"
-                                  title="Sửa gói"
-                                >
-                                  <Pencil className="w-4 h-4" />
-                                </button>
-                                <button
-                                  onClick={() =>
-                                    openDelete({ kind: 'option', item: o })
-                                  }
-                                  className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-md transition"
-                                  title="Xóa gói"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
-              )}
-            </>
-          )}
-        </div>
+        <TypeDbDetailPanel
+          selectedType={selectedType}
+          versions={filteredVersions}
+          options={filteredOptions}
+          warning={selectedTypeWarning}
+          detailTab={detailTab}
+          isToggling={isToggling}
+          onChangeTab={setDetailTab}
+          onEditType={openEditType}
+          onAddVersion={openAddVersion}
+          onEditVersion={openEditVersion}
+          onToggleVersion={toggleVersionActive}
+          onDeleteVersion={(item) => openDelete({ kind: 'version', item })}
+          onAddOption={openAddOption}
+          onEditOption={openEditOption}
+          onToggleOption={toggleOptionActive}
+          onDeleteOption={(item) => openDelete({ kind: 'option', item })}
+        />
       ) : (
         <div className="rounded-xl border border-dashed border-gray-300 py-12 text-center text-sm text-gray-500">
           Chưa có loại Database nào. Hãy nhấn "Thêm loại DB" để bắt đầu.

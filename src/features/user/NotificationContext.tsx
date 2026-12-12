@@ -97,7 +97,7 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
   useEffect(() => {
     if (authLoading || !isAuthenticated) return;
 
-    const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080/api';
+    const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080';
     const eventSource = new EventSource(`${baseUrl}/notifications/subscribe`, {
       withCredentials: true,
     });
