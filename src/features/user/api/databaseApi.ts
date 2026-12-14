@@ -2,6 +2,15 @@ import axiosClient from '../../../core/api/axiosClient';
 
 export type DatabaseStatus = 'CREATING' | 'RUNNING' | 'STOPPED' | 'FAILED';
 
+export type DatabaseLogLevel = 'INFO' | 'WARN' | 'ERROR' | 'RAW';
+
+export interface DatabaseLogLine {
+  timestamp: string | null;
+  level: DatabaseLogLevel;
+  stream: 'STDOUT' | 'STDERR';
+  message: string;
+}
+
 export interface DatabaseResponse {
   id: number;
   idTypeDB: number;
@@ -26,6 +35,21 @@ export interface CreateDatabaseRequest {
   idTypeDB: number;
   idVersion: number;
   idOption: number;
+}
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
+
+function extractFilenameFromDisposition(disposition?: string, fallback = 'database.log'): string {
+  if (!disposition) return fallback;
+  const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utf8Match?.[1]) {
+    return decodeURIComponent(utf8Match[1]);
+  }
+  const basicMatch = disposition.match(/filename="?([^"]+)"?/i);
+  if (basicMatch?.[1]) {
+    return basicMatch[1];
+  }
+  return fallback;
 }
 
 export const databaseApi = {
@@ -61,6 +85,23 @@ export const databaseApi = {
 
   deleteDatabase: async (id: number): Promise<void> => {
     await axiosClient.delete(`/databases/${id}`);
+  },
+
+  getLogStreamUrl: (id: number, tail = 200): string => {
+    return `${API_BASE_URL}/databases/${id}/logs/stream?tail=${tail}`;
+  },
+
+  downloadDatabaseLogs: async (
+    id: number,
+    tail = 2000
+  ): Promise<{ blob: Blob; filename: string }> => {
+    const response = await axiosClient.get<Blob>(`/databases/${id}/logs/download`, {
+      params: { tail },
+      responseType: 'blob',
+    });
+    const disposition = response.headers['content-disposition'] as string | undefined;
+    const filename = extractFilenameFromDisposition(disposition, `database-${id}.log`);
+    return { blob: response.data, filename };
   },
 };
 

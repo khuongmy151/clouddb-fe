@@ -219,16 +219,6 @@ export default function DatabaseDetail() {
   const storagePercent =
     totalStorage > 0 ? Math.min(100, Math.round((usedStorage / totalStorage) * 100)) : 0;
 
-  // Fake log lines (Mock - đang phát triển)
-  const logs = [
-    '[2025-10-20 14:32:01] INFO  Connection established from 113.161.x.x',
-    '[2025-10-20 14:32:05] INFO  Query executed: SELECT * FROM users LIMIT 10',
-    '[2025-10-20 14:33:12] WARN  Slow query detected (1.2s)',
-    '[2025-10-20 14:35:00] INFO  Backup started',
-    '[2025-10-20 14:36:45] INFO  Backup completed successfully',
-    '[2025-10-20 14:40:22] INFO  Connection closed',
-  ];
-
   // Mock danh sách backup (đang phát triển)
   const backups = [
     {
@@ -294,10 +284,11 @@ export default function DatabaseDetail() {
       {/* Thông báo lỗi hoặc nhắc tính năng đang phát triển */}
       {actionMessage && (
         <div
-          className={`rounded-xl border px-4 py-3 text-sm flex items-center justify-between gap-3 ${actionMessage.type === 'error'
+          className={`rounded-xl border px-4 py-3 text-sm flex items-center justify-between gap-3 ${
+            actionMessage.type === 'error'
               ? 'border-red-200 bg-red-50 text-red-700'
               : 'border-amber-200 bg-amber-50 text-amber-800'
-            }`}
+          }`}
         >
           <div className="flex items-center gap-2">
             {actionMessage.type === 'error' ? (
@@ -402,33 +393,33 @@ export default function DatabaseDetail() {
             <button
               type="button"
               onClick={() => setActiveTab('overview')}
-              className={`py-3 text-sm font-medium border-b-2 transition ${activeTab === 'overview'
+              className={`py-3 text-sm font-medium border-b-2 transition ${
+                activeTab === 'overview'
                   ? 'text-blue-600 border-blue-600'
                   : 'text-gray-500 border-transparent hover:text-gray-700'
-                }`}
+              }`}
             >
               Overview
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('log')}
-              className={`py-3 text-sm font-medium border-b-2 transition inline-flex items-center gap-1.5 ${activeTab === 'log'
+              className={`py-3 text-sm font-medium border-b-2 transition ${
+                activeTab === 'log'
                   ? 'text-blue-600 border-blue-600'
                   : 'text-gray-500 border-transparent hover:text-gray-700'
-                }`}
+              }`}
             >
               Log
-              <span className="px-1.5 py-0.5 text-[10px] rounded bg-amber-100 text-amber-700 font-medium">
-                Đang phát triển
-              </span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('backup')}
-              className={`py-3 text-sm font-medium border-b-2 transition inline-flex items-center gap-1.5 ${activeTab === 'backup'
+              className={`py-3 text-sm font-medium border-b-2 transition inline-flex items-center gap-1.5 ${
+                activeTab === 'backup'
                   ? 'text-blue-600 border-blue-600'
                   : 'text-gray-500 border-transparent hover:text-gray-700'
-                }`}
+              }`}
             >
               Backup
               <span className="px-1.5 py-0.5 text-[10px] rounded bg-amber-100 text-amber-700 font-medium">
@@ -579,17 +570,13 @@ export default function DatabaseDetail() {
           </div>
         )}
 
-        {/* ===== LOG (Mock - đang phát triển) ===== */}
+        {/* ===== LOG (Realtime SSE) ===== */}
         {activeTab === 'log' && (
-          <div>
-            <div className="mx-6 mt-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800 flex items-center gap-2">
-              <Wrench className="w-4 h-4 shrink-0" />
-              <span>
-                Tính năng xem Log trực tiếp từ container <strong>đang phát triển</strong> — hiện đang hiển thị dữ liệu mẫu.
-              </span>
-            </div>
-            <DatabaseLogs logs={logs} />
-          </div>
+          <DatabaseLogs
+            databaseId={db.id}
+            databaseName={db.name}
+            status={db.status}
+          />
         )}
 
         {/* ===== BACKUP (Mock - đang phát triển) ===== */}
@@ -638,10 +625,11 @@ export default function DatabaseDetail() {
                       </td>
                       <td className="px-4 py-3.5">
                         <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${backup.status === 'SUCCESS'
+                          className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
+                            backup.status === 'SUCCESS'
                               ? 'bg-emerald-100 text-emerald-700'
                               : 'bg-red-100 text-red-700'
-                            }`}
+                          }`}
                         >
                           {backup.status === 'SUCCESS' ? 'Thành công' : 'Thất bại'}
                         </span>

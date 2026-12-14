@@ -1,46 +1,435 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowDown,
+  Check,
+  Copy,
+  Download,
+  Loader2,
+  RefreshCw,
+  Search,
+} from 'lucide-react';
+import {
+  databaseApi,
+  type DatabaseLogLevel,
+  type DatabaseLogLine,
+  type DatabaseStatus,
+} from '../api/databaseApi';
+
 type DatabaseLogsProps = {
-  logs?: string[];
+  databaseId: number;
+  databaseName: string;
+  status: DatabaseStatus;
 };
 
-const defaultLogs = [
-  '[2025-10-20 14:32:01] INFO  Connection established from 113.161.x.x',
-  '[2025-10-20 14:32:05] INFO  Query executed: SELECT * FROM users LIMIT 10',
-  '[2025-10-20 14:33:12] WARN  Slow query detected (1.2s)',
-  '[2025-10-20 14:35:00] INFO  Backup started',
-  '[2025-10-20 14:36:45] INFO  Backup completed successfully',
-  '[2025-10-20 14:40:22] INFO  Connection closed',
-];
+type LogEntry = DatabaseLogLine & {
+  uid: number;
+};
 
-export default function DatabaseLogs({ logs = defaultLogs }: DatabaseLogsProps) {
+type ConnectionState = 'connecting' | 'live' | 'ended' | 'error';
+
+const MAX_DISPLAY_LINES = 200;
+const DOWNLOAD_LINES = 2000;
+
+const LEVEL_STYLES: Record<DatabaseLogLevel, { badge: string; text: string }> = {
+  ERROR: {
+    badge: 'bg-red-500/20 text-red-300 border border-red-500/30',
+    text: 'text-red-300',
+  },
+  WARN: {
+    badge: 'bg-amber-500/20 text-amber-300 border border-amber-500/30',
+    text: 'text-amber-300',
+  },
+  INFO: {
+    badge: 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30',
+    text: 'text-emerald-200',
+  },
+  RAW: {
+    badge: 'bg-gray-700 text-gray-300 border border-gray-600',
+    text: 'text-gray-200',
+  },
+};
+
+export default function DatabaseLogs({
+  databaseId,
+  databaseName,
+  status,
+}: DatabaseLogsProps) {
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [connectionState, setConnectionState] = useState<ConnectionState>('connecting');
+  const [statusNote, setStatusNote] = useState<string | null>(null);
+  const [reconnectKey, setReconnectKey] = useState(0);
+
+  const [search, setSearch] = useState('');
+  const [levelFilter, setLevelFilter] = useState<'ALL' | 'INFO' | 'WARN' | 'ERROR'>('ALL');
+  const [copied, setCopied] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  const [isAtBottom, setIsAtBottom] = useState(true);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const nextUidRef = useRef(1);
+
+  const isFailed = status === 'FAILED';
+  const isLiveEligible = status === 'RUNNING' || status === 'CREATING';
+
+  useEffect(() => {
+    if (isFailed) {
+      setLogs([]);
+      setConnectionState('ended');
+      setStatusNote(null);
+      return;
+    }
+
+    setLogs([]);
+    setConnectionState('connecting');
+    setStatusNote(null);
+
+    const streamUrl = databaseApi.getLogStreamUrl(databaseId, MAX_DISPLAY_LINES);
+    const eventSource = new EventSource(streamUrl, { withCredentials: true });
+    let closedByServer = false;
+
+    eventSource.addEventListener('connected', (event) => {
+      try {
+        const data = JSON.parse((event as MessageEvent).data) as { live?: boolean };
+        setConnectionState(data.live ? 'live' : 'ended');
+        setStatusNote(
+          data.live
+            ? null
+            : 'Container đang dừng — hiển thị tối đa 200 dòng log gần nhất.'
+        );
+      } catch {
+        setConnectionState('live');
+      }
+    });
+
+    eventSource.addEventListener('log', (event) => {
+      try {
+        const parsed = JSON.parse((event as MessageEvent).data) as DatabaseLogLine;
+        const entry: LogEntry = { ...parsed, uid: nextUidRef.current++ };
+        setLogs((prev) => {
+          const next = [...prev, entry];
+          return next.length > MAX_DISPLAY_LINES
+            ? next.slice(next.length - MAX_DISPLAY_LINES)
+            : next;
+        });
+      } catch {
+        // Bỏ qua frame không đúng định dạng JSON
+      }
+    });
+
+    eventSource.addEventListener('eof', (event) => {
+      closedByServer = true;
+      try {
+        const data = JSON.parse((event as MessageEvent).data) as { message?: string };
+        setStatusNote(data.message || 'Luồng log đã kết thúc.');
+      } catch {
+        setStatusNote('Luồng log đã kết thúc.');
+      }
+      setConnectionState('ended');
+      eventSource.close();
+    });
+
+    eventSource.addEventListener('log_error', (event) => {
+      closedByServer = true;
+      try {
+        const data = JSON.parse((event as MessageEvent).data) as { message?: string };
+        setStatusNote(data.message || 'Không thể tiếp tục đọc log từ container.');
+      } catch {
+        setStatusNote('Không thể tiếp tục đọc log từ container.');
+      }
+      setConnectionState('error');
+      eventSource.close();
+    });
+
+    eventSource.onerror = () => {
+      if (closedByServer) return;
+      setConnectionState('error');
+      setStatusNote('Kết nối luồng log bị gián đoạn. Nhấn "Kết nối lại" để tiếp tục xem.');
+      eventSource.close();
+    };
+
+    return () => {
+      closedByServer = true;
+      eventSource.close();
+    };
+  }, [databaseId, isFailed, isLiveEligible, reconnectKey]);
+
+  const filteredLogs = useMemo(() => {
+    const keyword = search.trim().toLowerCase();
+    return logs.filter((entry) => {
+      const matchLevel = levelFilter === 'ALL' || entry.level === levelFilter;
+      const matchKeyword =
+        !keyword ||
+        entry.message.toLowerCase().includes(keyword) ||
+        (entry.timestamp?.toLowerCase().includes(keyword) ?? false);
+      return matchLevel && matchKeyword;
+    });
+  }, [logs, search, levelFilter]);
+
+  useEffect(() => {
+    if (!isAtBottom) return;
+    const container = scrollContainerRef.current;
+    if (container) {
+      container.scrollTop = container.scrollHeight;
+    }
+  }, [filteredLogs, isAtBottom]);
+
+  const handleScroll = () => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const distanceToBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+    setIsAtBottom(distanceToBottom < 28);
+  };
+
+  const scrollToBottom = () => {
+    const container = scrollContainerRef.current;
+    if (container) {
+      container.scrollTop = container.scrollHeight;
+    }
+    setIsAtBottom(true);
+  };
+
+  const handleCopy = async () => {
+    if (filteredLogs.length === 0) return;
+    const text = filteredLogs
+      .map((line) =>
+        `${line.timestamp ? `[${line.timestamp}] ` : ''}[${line.level}] ${line.message}`
+      )
+      .join('\n');
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  };
+
+  const handleDownload = async () => {
+    if (downloading || isFailed) return;
+    setDownloading(true);
+    setDownloadError(null);
+    try {
+      const { blob, filename } = await databaseApi.downloadDatabaseLogs(
+        databaseId,
+        DOWNLOAD_LINES
+      );
+      const url = window.URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename || `${databaseName}.log`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.URL.revokeObjectURL(url);
+    } catch {
+      setDownloadError('Không thể tải file log. Vui lòng kiểm tra trạng thái Docker Engine.');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  if (isFailed) {
+    return (
+      <section className="p-6">
+        <div className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-700 flex items-start gap-3">
+          <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-semibold">Không có log container cho database này</p>
+            <p className="mt-1 text-xs text-red-600">
+              Container đã được tự động gỡ bỏ sau khi khởi tạo thất bại. Bạn có thể kiểm tra chi tiết nguyên nhân trong mục Nhật ký hoạt động.
+            </p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return (
-    <section className="p-6">
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-          LIVE
-        </h3>
+    <section className="p-6 space-y-3">
+      {/* Thanh trạng thái & thao tác */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          {connectionState === 'live' && (
+            <span className="inline-flex items-center gap-2 text-xs font-semibold text-gray-900">
+              <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+              LIVE
+            </span>
+          )}
+          {connectionState === 'connecting' && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              Đang kết nối luồng log...
+            </span>
+          )}
+          {connectionState === 'ended' && (
+            <span className="inline-flex items-center gap-2 text-xs font-semibold text-gray-600">
+              <span className="w-2 h-2 rounded-full bg-gray-400" />
+              SNAPSHOT
+            </span>
+          )}
+          {connectionState === 'error' && (
+            <span className="inline-flex items-center gap-2 text-xs font-semibold text-red-600">
+              <span className="w-2 h-2 rounded-full bg-red-500" />
+              MẤT KẾT NỐI
+            </span>
+          )}
+
+          <span className="text-xs text-gray-400">
+            {filteredLogs.length} / {logs.length} dòng (tối đa {MAX_DISPLAY_LINES})
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {(connectionState === 'error' || connectionState === 'ended') && (
+            <button
+              type="button"
+              onClick={() => setReconnectKey((prev) => prev + 1)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 transition"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              {connectionState === 'error' ? 'Kết nối lại' : 'Tải lại'}
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={filteredLogs.length === 0}
+            onClick={handleCopy}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40 transition"
+          >
+            {copied ? (
+              <Check className="w-3.5 h-3.5 text-emerald-600" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" />
+            )}
+            {copied ? 'Đã copy' : 'Copy'}
+          </button>
+
+          <button
+            type="button"
+            disabled={downloading}
+            onClick={handleDownload}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100 disabled:opacity-50 transition"
+            title={`Tải tối đa ${DOWNLOAD_LINES} dòng log gần nhất`}
+          >
+            {downloading ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Download className="w-3.5 h-3.5" />
+            )}
+            {downloading ? 'Đang tải...' : 'Tải file .log'}
+          </button>
+        </div>
       </div>
 
-      <div
-        role="log"
-        aria-live="polite"
-        className="bg-gray-900 rounded-lg p-4 font-mono text-xs h-72 overflow-y-auto space-y-1"
-      >
-        {logs.map((line, index) => (
-          <div
-            key={`${index}-${line}`}
-            className={
-              line.includes('WARN')
-                ? 'text-amber-400'
-                : line.includes('ERROR')
-                  ? 'text-red-400'
-                  : 'text-green-400'
-            }
+      {/* Bộ lọc tìm kiếm & mức độ */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Lọc log theo từ khóa..."
+            className="w-full pl-8 pr-3 py-1.5 text-xs border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+
+        <div className="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5 text-xs">
+          {(['ALL', 'INFO', 'WARN', 'ERROR'] as const).map((lvl) => (
+            <button
+              key={lvl}
+              type="button"
+              onClick={() => setLevelFilter(lvl)}
+              className={`px-2.5 py-1 rounded-md font-medium transition ${
+                levelFilter === lvl
+                  ? 'bg-white text-gray-900 shadow-xs'
+                  : 'text-gray-500 hover:text-gray-800'
+              }`}
+            >
+              {lvl === 'ALL' ? 'Tất cả' : lvl}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Thông báo trạng thái / lỗi tải file */}
+      {(statusNote || downloadError) && (
+        <div
+          className={`rounded-lg border px-3 py-2 text-xs flex items-center justify-between gap-2 ${
+            downloadError || connectionState === 'error'
+              ? 'border-red-200 bg-red-50 text-red-700'
+              : 'border-gray-200 bg-gray-50 text-gray-600'
+          }`}
+        >
+          <span>{downloadError || statusNote}</span>
+          {downloadError && (
+            <button
+              type="button"
+              onClick={() => setDownloadError(null)}
+              className="underline font-medium shrink-0"
+            >
+              Đóng
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Khung terminal hiển thị log */}
+      <div className="relative">
+        <div
+          ref={scrollContainerRef}
+          onScroll={handleScroll}
+          role="log"
+          aria-live="polite"
+          className="bg-gray-950 rounded-lg p-4 font-mono text-xs h-96 overflow-y-auto space-y-1.5 border border-gray-800"
+        >
+          {filteredLogs.length === 0 ? (
+            <div className="text-gray-500 py-8 text-center">
+              {connectionState === 'connecting'
+                ? 'Đang tải log từ container...'
+                : logs.length === 0
+                  ? 'Chưa có dòng log nào.'
+                  : 'Không có dòng log nào khớp bộ lọc.'}
+            </div>
+          ) : (
+            filteredLogs.map((line) => {
+              const style = LEVEL_STYLES[line.level] ?? LEVEL_STYLES.RAW;
+              return (
+                <div
+                  key={line.uid}
+                  className="flex items-start gap-2 leading-5 whitespace-pre-wrap break-all"
+                >
+                  {line.timestamp && (
+                    <span className="text-gray-500 shrink-0 select-none">
+                      {line.timestamp}
+                    </span>
+                  )}
+                  <span
+                    className={`px-1.5 py-0.2 rounded text-[10px] font-semibold shrink-0 mt-0.5 ${style.badge}`}
+                  >
+                    {line.level}
+                  </span>
+                  <span className={style.text}>{line.message}</span>
+                </div>
+              );
+            })
+          )}
+
+          {connectionState === 'live' && (
+            <div className="text-gray-500 pt-1">— đang lắng nghe log mới —</div>
+          )}
+        </div>
+
+        {!isAtBottom && filteredLogs.length > 0 && (
+          <button
+            type="button"
+            onClick={scrollToBottom}
+            className="absolute bottom-3 right-4 inline-flex items-center gap-1 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium px-3 py-1.5 shadow-lg transition"
           >
-            {line}
-          </div>
-        ))}
-        <div className="text-gray-500">— waiting for new logs —</div>
+            <ArrowDown className="w-3.5 h-3.5" />
+            Xuống mới nhất
+          </button>
+        )}
       </div>
     </section>
   );
