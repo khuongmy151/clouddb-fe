@@ -58,6 +58,10 @@ export const databaseApi = {
     const { data } = await axiosClient.post<DatabaseResponse>(`/databases/${id}/restart`);
     return data;
   },
+
+  deleteDatabase: async (id: number): Promise<void> => {
+    await axiosClient.delete(`/databases/${id}`);
+  },
 };
 
 /**

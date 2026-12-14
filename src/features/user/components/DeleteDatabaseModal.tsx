@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Trash2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Loader2, Trash2 } from 'lucide-react';
 
 type DeleteDatabaseModalProps = {
   isOpen: boolean;
   databaseName: string;
+  isDeleting?: boolean;
+  error?: string | null;
   onCancel: () => void;
   onConfirm: () => void;
 };
@@ -11,6 +13,8 @@ type DeleteDatabaseModalProps = {
 export default function DeleteDatabaseModal({
   isOpen,
   databaseName,
+  isDeleting = false,
+  error = null,
   onCancel,
   onConfirm,
 }: DeleteDatabaseModalProps) {
@@ -23,11 +27,11 @@ export default function DeleteDatabaseModal({
   useEffect(() => {
     if (!isOpen) return;
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onCancel();
+      if (event.key === 'Escape' && !isDeleting) onCancel();
     };
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
-  }, [isOpen, onCancel]);
+  }, [isOpen, isDeleting, onCancel]);
 
   if (!isOpen) return null;
 
@@ -37,7 +41,7 @@ export default function DeleteDatabaseModal({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/60 p-4 backdrop-blur-[2px]"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onCancel();
+        if (event.target === event.currentTarget && !isDeleting) onCancel();
       }}
     >
       <section
@@ -59,7 +63,7 @@ export default function DeleteDatabaseModal({
             <p id="delete-db-description" className="mt-2 text-sm leading-6 text-gray-600">
               Bạn đang chuẩn bị xóa database{' '}
               <span className="font-semibold text-gray-900">{databaseName}</span>.
-              Thao tác này có thể khiến dữ liệu không thể khôi phục.
+              Thao tác này sẽ gỡ container cùng toàn bộ dữ liệu và không thể khôi phục.
             </p>
           </div>
 
@@ -84,10 +88,11 @@ export default function DeleteDatabaseModal({
               id="delete-db-confirmation"
               autoFocus
               type="text"
+              disabled={isDeleting}
               value={confirmation}
               onChange={(event) => setConfirmation(event.target.value)}
               placeholder="Nhập tên database tại đây"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none transition placeholder:text-gray-400 focus:border-red-500 focus:ring-2 focus:ring-red-100"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none transition placeholder:text-gray-400 focus:border-red-500 focus:ring-2 focus:ring-red-100 disabled:bg-gray-100"
             />
             {confirmation.length > 0 && !canDelete && (
               <p className="mt-1.5 text-xs text-red-600">
@@ -95,27 +100,40 @@ export default function DeleteDatabaseModal({
               </p>
             )}
           </div>
+
+          {error && (
+            <div className="mt-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
         </div>
 
         <footer className="flex justify-end gap-3 border-t border-gray-100 bg-gray-50 px-6 py-4">
           <button
             type="button"
+            disabled={isDeleting}
             onClick={onCancel}
-            className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-gray-300"
+            className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-gray-300 disabled:opacity-50"
           >
             Hủy xóa
           </button>
           <button
             type="button"
-            disabled={!canDelete}
+            disabled={!canDelete || isDeleting}
             onClick={onConfirm}
             className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <Trash2 className="h-4 w-4" />
-            Xóa database
+            {isDeleting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Trash2 className="h-4 w-4" />
+            )}
+            {isDeleting ? 'Đang xóa...' : 'Xóa database'}
           </button>
         </footer>
       </section>
     </div>
   );
 }
+

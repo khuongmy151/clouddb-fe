@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import DeleteDatabaseModal from './components/DeleteDatabaseModal';
 import RestoreBackupModal from './components/RestoreBackupModal';
 import CpuUsageChart from './components/CpuUsageChart';
@@ -35,6 +35,7 @@ export default function DatabaseDetail() {
   const DEFAULT_DB_NAME = 'defaultdb';
 
   const { id } = useParams();
+  const navigate = useNavigate();
   const dbId = Number(id);
 
   const [db, setDb] = useState<DatabaseResponse | null>(null);
@@ -54,6 +55,9 @@ export default function DatabaseDetail() {
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
   const [showRestoreModal, setShowRestoreModal] = useState(false);
   const [selectedBackup, setSelectedBackup] = useState<{
     id: number;
@@ -127,6 +131,22 @@ export default function DatabaseDetail() {
     }
   };
 
+  const handleDeleteDatabase = async () => {
+    if (!db || deleting) return;
+    setDeleting(true);
+    setDeleteError(null);
+
+    try {
+      await databaseApi.deleteDatabase(db.id);
+      setShowDeleteModal(false);
+      navigate('/databases', { replace: true });
+    } catch (err) {
+      setDeleteError(getErrorMessage(err));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const copyToClipboard = async (field: string, text: string) => {
     if (!text) return;
     await navigator.clipboard.writeText(text);
@@ -192,6 +212,7 @@ export default function DatabaseDetail() {
   const logo = getDbLogo(typeName);
   const statusMeta = DATABASE_STATUS_META[db.status];
   const isControllable = db.status === 'RUNNING' || db.status === 'STOPPED';
+  const canDeleteDb = db.status !== 'CREATING' && actionLoading === null && !deleting;
 
   const usedStorage = db.usedStorage ?? 0;
   const totalStorage = db.storage ?? 0;
@@ -663,17 +684,22 @@ export default function DatabaseDetail() {
         )}
       </div>
 
-      {/* Khu vực xóa (Mock - đang phát triển) */}
+      {/* Khu vực xóa database */}
       <section className="mt-8 border-t border-red-200 pt-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="inline-flex items-center gap-1.5 text-xs text-amber-700">
-            <Wrench className="w-3.5 h-3.5" />
-            Tính năng xóa database đang phát triển (chưa kết nối API).
-          </span>
+          <p className="text-xs text-gray-500">
+            {db.status === 'CREATING'
+              ? 'Không thể xóa database trong lúc hệ thống đang khởi tạo container.'
+              : 'Xóa vĩnh viễn database, container và toàn bộ dữ liệu liên quan.'}
+          </p>
           <button
             type="button"
-            onClick={() => setShowDeleteModal(true)}
-            className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
+            disabled={!canDeleteDb}
+            onClick={() => {
+              setDeleteError(null);
+              setShowDeleteModal(true);
+            }}
+            className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Trash2 className="h-4 w-4" />
             Xóa database
@@ -685,14 +711,14 @@ export default function DatabaseDetail() {
       <DeleteDatabaseModal
         isOpen={showDeleteModal}
         databaseName={db.name}
-        onCancel={() => setShowDeleteModal(false)}
-        onConfirm={() => {
+        isDeleting={deleting}
+        error={deleteError}
+        onCancel={() => {
+          if (deleting) return;
           setShowDeleteModal(false);
-          setActionMessage({
-            type: 'info',
-            text: `Tính năng xóa database "${db.name}" đang phát triển (chưa xóa dữ liệu thật).`,
-          });
+          setDeleteError(null);
         }}
+        onConfirm={handleDeleteDatabase}
       />
 
       {/* Modal Phục hồi Backup */}
