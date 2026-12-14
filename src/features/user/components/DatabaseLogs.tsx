@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowDown,
@@ -20,16 +20,20 @@ type DatabaseLogsProps = {
   databaseId: number;
   databaseName: string;
   status: DatabaseStatus;
+  isVisible?: boolean;
 };
 
 type LogEntry = DatabaseLogLine & {
   uid: number;
 };
 
-type ConnectionState = 'connecting' | 'live' | 'ended' | 'error';
+type ConnectionState = 'connecting' | 'live' | 'ended' | 'timeout' | 'error';
 
 const MAX_DISPLAY_LINES = 200;
 const DOWNLOAD_LINES = 2000;
+const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+const IDLE_CHECK_INTERVAL_MS = 15 * 1000;
+const ACTIVITY_THROTTLE_MS = 3 * 1000;
 
 const LEVEL_STYLES: Record<DatabaseLogLevel, { badge: string; text: string }> = {
   ERROR: {
@@ -54,6 +58,7 @@ export default function DatabaseLogs({
   databaseId,
   databaseName,
   status,
+  isVisible = true,
 }: DatabaseLogsProps) {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [connectionState, setConnectionState] = useState<ConnectionState>('connecting');
@@ -70,9 +75,27 @@ export default function DatabaseLogs({
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const nextUidRef = useRef(1);
 
+  const eventSourceRef = useRef<EventSource | null>(null);
+  const intentionalCloseRef = useRef(false);
+  const lastActivityAtRef = useRef<number>(Date.now());
+  const isVisibleRef = useRef<boolean>(isVisible);
+
   const isFailed = status === 'FAILED';
   const isLiveEligible = status === 'RUNNING' || status === 'CREATING';
 
+  const triggerIdleTimeout = useCallback(() => {
+    intentionalCloseRef.current = true;
+    if (eventSourceRef.current) {
+      eventSourceRef.current.close();
+      eventSourceRef.current = null;
+    }
+    setConnectionState('timeout');
+    setStatusNote(
+      'Luồng log đã tự động ngắt sau 15 phút không tương tác. Nhấn "Kết nối lại" để tiếp tục theo dõi.'
+    );
+  }, []);
+
+  // Mở kết nối SSE (chỉ đóng khi unmount hẳn khỏi trang chi tiết, đổi DB, đổi trạng thái hoặc quá 15 phút treo)
   useEffect(() => {
     if (isFailed) {
       setLogs([]);
@@ -84,12 +107,15 @@ export default function DatabaseLogs({
     setLogs([]);
     setConnectionState('connecting');
     setStatusNote(null);
+    lastActivityAtRef.current = Date.now();
+    intentionalCloseRef.current = false;
 
     const streamUrl = databaseApi.getLogStreamUrl(databaseId, MAX_DISPLAY_LINES);
     const eventSource = new EventSource(streamUrl, { withCredentials: true });
-    let closedByServer = false;
+    eventSourceRef.current = eventSource;
 
     eventSource.addEventListener('connected', (event) => {
+      lastActivityAtRef.current = Date.now();
       try {
         const data = JSON.parse((event as MessageEvent).data) as { live?: boolean };
         setConnectionState(data.live ? 'live' : 'ended');
@@ -119,7 +145,7 @@ export default function DatabaseLogs({
     });
 
     eventSource.addEventListener('eof', (event) => {
-      closedByServer = true;
+      intentionalCloseRef.current = true;
       try {
         const data = JSON.parse((event as MessageEvent).data) as { message?: string };
         setStatusNote(data.message || 'Luồng log đã kết thúc.');
@@ -128,10 +154,11 @@ export default function DatabaseLogs({
       }
       setConnectionState('ended');
       eventSource.close();
+      eventSourceRef.current = null;
     });
 
     eventSource.addEventListener('log_error', (event) => {
-      closedByServer = true;
+      intentionalCloseRef.current = true;
       try {
         const data = JSON.parse((event as MessageEvent).data) as { message?: string };
         setStatusNote(data.message || 'Không thể tiếp tục đọc log từ container.');
@@ -140,20 +167,83 @@ export default function DatabaseLogs({
       }
       setConnectionState('error');
       eventSource.close();
+      eventSourceRef.current = null;
     });
 
     eventSource.onerror = () => {
-      if (closedByServer) return;
+      if (intentionalCloseRef.current) return;
       setConnectionState('error');
       setStatusNote('Kết nối luồng log bị gián đoạn. Nhấn "Kết nối lại" để tiếp tục xem.');
       eventSource.close();
+      eventSourceRef.current = null;
     };
 
     return () => {
-      closedByServer = true;
+      intentionalCloseRef.current = true;
       eventSource.close();
+      eventSourceRef.current = null;
     };
   }, [databaseId, isFailed, isLiveEligible, reconnectKey]);
+
+  // Kiểm tra khi quay lại tab Log nội bộ (Overview/Backup -> Log)
+  useEffect(() => {
+    isVisibleRef.current = isVisible;
+    if (isVisible && connectionState === 'live') {
+      if (Date.now() - lastActivityAtRef.current >= IDLE_TIMEOUT_MS) {
+        triggerIdleTimeout();
+      } else {
+        lastActivityAtRef.current = Date.now();
+      }
+    }
+  }, [isVisible, connectionState, triggerIdleTimeout]);
+
+  // Theo dõi tương tác người dùng và kiểm tra mốc treo 15 phút
+  useEffect(() => {
+    if (connectionState !== 'live') return;
+
+    const markActive = () => {
+      if (!isVisibleRef.current || document.hidden) return;
+      const now = Date.now();
+      if (now - lastActivityAtRef.current >= ACTIVITY_THROTTLE_MS) {
+        lastActivityAtRef.current = now;
+      }
+    };
+
+    const checkIdle = () => {
+      if (Date.now() - lastActivityAtRef.current >= IDLE_TIMEOUT_MS) {
+        triggerIdleTimeout();
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (!document.hidden && isVisibleRef.current) {
+        if (Date.now() - lastActivityAtRef.current >= IDLE_TIMEOUT_MS) {
+          triggerIdleTimeout();
+        } else {
+          lastActivityAtRef.current = Date.now();
+        }
+      }
+    };
+
+    const events: (keyof WindowEventMap)[] = [
+      'mousemove',
+      'mousedown',
+      'keydown',
+      'wheel',
+      'scroll',
+      'touchstart',
+    ];
+    events.forEach((evt) => window.addEventListener(evt, markActive, { passive: true }));
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    const timer = window.setInterval(checkIdle, IDLE_CHECK_INTERVAL_MS);
+
+    return () => {
+      events.forEach((evt) => window.removeEventListener(evt, markActive));
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.clearInterval(timer);
+    };
+  }, [connectionState, triggerIdleTimeout]);
 
   const filteredLogs = useMemo(() => {
     const keyword = search.trim().toLowerCase();
@@ -168,16 +258,17 @@ export default function DatabaseLogs({
   }, [logs, search, levelFilter]);
 
   useEffect(() => {
-    if (!isAtBottom) return;
+    if (!isAtBottom || !isVisible) return;
     const container = scrollContainerRef.current;
     if (container) {
       container.scrollTop = container.scrollHeight;
     }
-  }, [filteredLogs, isAtBottom]);
+  }, [filteredLogs, isAtBottom, isVisible]);
 
   const handleScroll = () => {
     const container = scrollContainerRef.current;
     if (!container) return;
+    lastActivityAtRef.current = Date.now();
     const distanceToBottom =
       container.scrollHeight - container.scrollTop - container.clientHeight;
     setIsAtBottom(distanceToBottom < 28);
@@ -266,6 +357,12 @@ export default function DatabaseLogs({
               SNAPSHOT
             </span>
           )}
+          {connectionState === 'timeout' && (
+            <span className="inline-flex items-center gap-2 text-xs font-semibold text-amber-700">
+              <span className="w-2 h-2 rounded-full bg-amber-500" />
+              TẠM DỪNG (TIMEOUT)
+            </span>
+          )}
           {connectionState === 'error' && (
             <span className="inline-flex items-center gap-2 text-xs font-semibold text-red-600">
               <span className="w-2 h-2 rounded-full bg-red-500" />
@@ -279,14 +376,16 @@ export default function DatabaseLogs({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {(connectionState === 'error' || connectionState === 'ended') && (
+          {(connectionState === 'error' ||
+            connectionState === 'timeout' ||
+            connectionState === 'ended') && (
             <button
               type="button"
               onClick={() => setReconnectKey((prev) => prev + 1)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 transition"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              {connectionState === 'error' ? 'Kết nối lại' : 'Tải lại'}
+              {connectionState === 'ended' ? 'Tải lại' : 'Kết nối lại'}
             </button>
           )}
 
@@ -358,7 +457,9 @@ export default function DatabaseLogs({
           className={`rounded-lg border px-3 py-2 text-xs flex items-center justify-between gap-2 ${
             downloadError || connectionState === 'error'
               ? 'border-red-200 bg-red-50 text-red-700'
-              : 'border-gray-200 bg-gray-50 text-gray-600'
+              : connectionState === 'timeout'
+                ? 'border-amber-200 bg-amber-50 text-amber-800'
+                : 'border-gray-200 bg-gray-50 text-gray-600'
           }`}
         >
           <span>{downloadError || statusNote}</span>

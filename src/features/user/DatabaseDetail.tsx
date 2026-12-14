@@ -51,6 +51,7 @@ export default function DatabaseDetail() {
   } | null>(null);
 
   const [activeTab, setActiveTab] = useState<'overview' | 'log' | 'backup'>('overview');
+  const [hasOpenedLogTab, setHasOpenedLogTab] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
@@ -63,6 +64,11 @@ export default function DatabaseDetail() {
     id: number;
     file_name: string;
   } | null>(null);
+
+  useEffect(() => {
+    setActiveTab('overview');
+    setHasOpenedLogTab(false);
+  }, [dbId]);
 
   const fetchDetail = useCallback(async () => {
     if (!Number.isFinite(dbId)) {
@@ -403,7 +409,10 @@ export default function DatabaseDetail() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab('log')}
+              onClick={() => {
+                setActiveTab('log');
+                setHasOpenedLogTab(true);
+              }}
               className={`py-3 text-sm font-medium border-b-2 transition ${
                 activeTab === 'log'
                   ? 'text-blue-600 border-blue-600'
@@ -570,13 +579,16 @@ export default function DatabaseDetail() {
           </div>
         )}
 
-        {/* ===== LOG (Realtime SSE) ===== */}
-        {activeTab === 'log' && (
-          <DatabaseLogs
-            databaseId={db.id}
-            databaseName={db.name}
-            status={db.status}
-          />
+        {/* ===== LOG (Realtime SSE - giữ luồng khi chuyển tab, timeout sau 15 phút treo) ===== */}
+        {hasOpenedLogTab && (
+          <div className={activeTab === 'log' ? 'block' : 'hidden'}>
+            <DatabaseLogs
+              databaseId={db.id}
+              databaseName={db.name}
+              status={db.status}
+              isVisible={activeTab === 'log'}
+            />
+          </div>
         )}
 
         {/* ===== BACKUP (Mock - đang phát triển) ===== */}
