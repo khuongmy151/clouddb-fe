@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import DeleteDatabaseModal from './components/DeleteDatabaseModal';
-import RestoreBackupModal from './components/RestoreBackupModal';
 import CpuUsageChart from './components/CpuUsageChart';
 import DatabaseLogs from './components/DatabaseLogs';
+import DatabaseBackups from './components/DatabaseBackups';
 import {
   ArrowLeft,
   Play,
@@ -14,8 +14,6 @@ import {
   Check,
   Eye,
   EyeOff,
-  RotateCcw,
-  Download,
   Database as DatabaseIcon,
   Loader2,
   AlertCircle,
@@ -58,12 +56,6 @@ export default function DatabaseDetail() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-
-  const [showRestoreModal, setShowRestoreModal] = useState(false);
-  const [selectedBackup, setSelectedBackup] = useState<{
-    id: number;
-    file_name: string;
-  } | null>(null);
 
   useEffect(() => {
     setActiveTab('overview');
@@ -162,11 +154,6 @@ export default function DatabaseDetail() {
     }, 1500);
   };
 
-  const handleRestore = (backupId: number, fileName: string) => {
-    setSelectedBackup({ id: backupId, file_name: fileName });
-    setShowRestoreModal(true);
-  };
-
   if (loading) {
     return (
       <div className="space-y-4">
@@ -225,38 +212,6 @@ export default function DatabaseDetail() {
   const storagePercent =
     totalStorage > 0 ? Math.min(100, Math.round((usedStorage / totalStorage) * 100)) : 0;
 
-  // Mock danh sách backup (đang phát triển)
-  const backups = [
-    {
-      id: 1,
-      file_name: `${db.name}_2025-10-28_023015.sql.gz`,
-      file_size_mb: 124.5,
-      status: 'SUCCESS',
-      created_at: '2025-10-28 02:30:15',
-    },
-    {
-      id: 2,
-      file_name: `${db.name}_2025-10-25_023012.sql.gz`,
-      file_size_mb: 118.2,
-      status: 'SUCCESS',
-      created_at: '2025-10-25 02:30:12',
-    },
-    {
-      id: 3,
-      file_name: `${db.name}_2025-10-22_023008.sql.gz`,
-      file_size_mb: 0,
-      status: 'FAILED',
-      created_at: '2025-10-22 02:30:08',
-    },
-    {
-      id: 4,
-      file_name: `${db.name}_2025-10-19_023005.sql.gz`,
-      file_size_mb: 105.8,
-      status: 'SUCCESS',
-      created_at: '2025-10-19 02:30:05',
-    },
-  ];
-
   return (
     <div className="space-y-4">
       {/* Back */}
@@ -287,7 +242,7 @@ export default function DatabaseDetail() {
         </div>
       )}
 
-      {/* Thông báo lỗi hoặc nhắc tính năng đang phát triển */}
+      {/* Thông báo lỗi thao tác */}
       {actionMessage && (
         <div
           className={`rounded-xl border px-4 py-3 text-sm flex items-center justify-between gap-3 ${
@@ -424,16 +379,13 @@ export default function DatabaseDetail() {
             <button
               type="button"
               onClick={() => setActiveTab('backup')}
-              className={`py-3 text-sm font-medium border-b-2 transition inline-flex items-center gap-1.5 ${
+              className={`py-3 text-sm font-medium border-b-2 transition ${
                 activeTab === 'backup'
                   ? 'text-blue-600 border-blue-600'
                   : 'text-gray-500 border-transparent hover:text-gray-700'
               }`}
             >
               Backup
-              <span className="px-1.5 py-0.5 text-[10px] rounded bg-amber-100 text-amber-700 font-medium">
-                Đang phát triển
-              </span>
             </button>
           </div>
         </div>
@@ -591,96 +543,13 @@ export default function DatabaseDetail() {
           </div>
         )}
 
-        {/* ===== BACKUP (Mock - đang phát triển) ===== */}
+        {/* ===== BACKUP ===== */}
         {activeTab === 'backup' && (
-          <div className="p-6 space-y-5">
-            <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800 flex items-center gap-2">
-              <Wrench className="w-4 h-4 shrink-0" />
-              <span>
-                Tính năng Sao lưu & Phục hồi <strong>đang phát triển</strong> — hiện đang hiển thị dữ liệu mẫu.
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-semibold text-gray-900">Danh sách Backup</h3>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  Các bản sao lưu tự động của database
-                </p>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto border border-gray-200 rounded-lg">
-              <table className="min-w-full divide-y divide-gray-200 text-sm">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-4 py-3 text-left font-medium text-gray-600">Thời gian</th>
-                    <th className="px-4 py-3 text-left font-medium text-gray-600">Tên file</th>
-                    <th className="px-4 py-3 text-left font-medium text-gray-600">Dung lượng</th>
-                    <th className="px-4 py-3 text-left font-medium text-gray-600">Trạng thái</th>
-                    <th className="px-4 py-3 text-right font-medium text-gray-600">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-200 bg-white">
-                  {backups.map((backup) => (
-                    <tr key={backup.id} className="hover:bg-gray-50">
-                      <td className="px-4 py-3.5 text-gray-700 whitespace-nowrap">
-                        {backup.created_at}
-                      </td>
-                      <td className="px-4 py-3.5 text-gray-900 font-medium">
-                        {backup.file_name}
-                      </td>
-                      <td className="px-4 py-3.5 text-gray-600">
-                        {backup.status === 'SUCCESS'
-                          ? `${backup.file_size_mb.toFixed(1)} MB`
-                          : '—'}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
-                            backup.status === 'SUCCESS'
-                              ? 'bg-emerald-100 text-emerald-700'
-                              : 'bg-red-100 text-red-700'
-                          }`}
-                        >
-                          {backup.status === 'SUCCESS' ? 'Thành công' : 'Thất bại'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          {backup.status === 'SUCCESS' && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => handleRestore(backup.id, backup.file_name)}
-                                className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 transition"
-                              >
-                                <RotateCcw className="w-3.5 h-3.5" />
-                                Phục hồi
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setActionMessage({
-                                    type: 'info',
-                                    text: 'Tính năng tải file backup đang phát triển.',
-                                  })
-                                }
-                                className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 transition"
-                                title="Tải xuống"
-                              >
-                                <Download className="w-3.5 h-3.5" />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <DatabaseBackups
+            databaseId={db.id}
+            databaseName={db.name}
+            status={db.status}
+          />
         )}
       </div>
 
@@ -719,25 +588,6 @@ export default function DatabaseDetail() {
           setDeleteError(null);
         }}
         onConfirm={handleDeleteDatabase}
-      />
-
-      {/* Modal Phục hồi Backup */}
-      <RestoreBackupModal
-        isOpen={showRestoreModal}
-        databaseName={db.name}
-        backupFileName={selectedBackup?.file_name || ''}
-        onCancel={() => {
-          setShowRestoreModal(false);
-          setSelectedBackup(null);
-        }}
-        onConfirm={() => {
-          setShowRestoreModal(false);
-          setActionMessage({
-            type: 'info',
-            text: `Tính năng phục hồi từ "${selectedBackup?.file_name || ''}" đang phát triển.`,
-          });
-          setSelectedBackup(null);
-        }}
       />
     </div>
   );
