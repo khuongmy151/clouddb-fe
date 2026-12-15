@@ -37,6 +37,29 @@ export interface CreateDatabaseRequest {
   idOption: number;
 }
 
+export interface ResourceHistoryPoint {
+  label: string;
+  timestamp: string;
+  cpuPercent: number;
+  ramPercent: number;
+}
+
+export interface DatabaseResourcesResponse {
+  databaseId: number;
+  status: DatabaseStatus;
+  cpuLimitCores: number;
+  cpuPercent: number;
+  cpuUsedCores: number;
+  ramLimitGb: number;
+  ramPercent: number;
+  ramUsedGb: number;
+  storageLimitGb: number;
+  storageUsedGb: number;
+  storagePercent: number;
+  updatedAt: string | null;
+  history: ResourceHistoryPoint[];
+}
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
 
 function extractFilenameFromDisposition(disposition?: string, fallback = 'database.log'): string {
@@ -60,6 +83,22 @@ export const databaseApi = {
 
   getDatabaseDetail: async (id: number): Promise<DatabaseResponse> => {
     const { data } = await axiosClient.get<DatabaseResponse>(`/databases/${id}`);
+    return data;
+  },
+
+  getDatabaseResources: async (
+    id: number,
+    params?: { hours?: 6 | 12 | 24; refresh?: boolean }
+  ): Promise<DatabaseResourcesResponse> => {
+    const { data } = await axiosClient.get<DatabaseResourcesResponse>(
+      `/databases/${id}/resources`,
+      {
+        params: {
+          hours: params?.hours ?? 24,
+          refresh: Boolean(params?.refresh),
+        },
+      }
+    );
     return data;
   },
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import DeleteDatabaseModal from './components/DeleteDatabaseModal';
-import CpuUsageChart from './components/CpuUsageChart';
+import DatabaseResourceUsage from './components/DatabaseResourceUsage';
 import DatabaseLogs from './components/DatabaseLogs';
 import DatabaseBackups from './components/DatabaseBackups';
 import {
@@ -209,8 +209,6 @@ export default function DatabaseDetail() {
 
   const usedStorage = db.usedStorage ?? 0;
   const totalStorage = db.storage ?? 0;
-  const storagePercent =
-    totalStorage > 0 ? Math.min(100, Math.round((usedStorage / totalStorage) * 100)) : 0;
 
   return (
     <div className="space-y-4">
@@ -475,59 +473,14 @@ export default function DatabaseDetail() {
               </div>
             </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-sm font-semibold text-gray-900">Sử dụng tài nguyên</h3>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-xs font-medium">
-                  <Wrench className="w-3 h-3" />
-                  Giám sát realtime đang phát triển (số liệu mẫu)
-                </span>
-              </div>
-
-              <div className="bg-gray-900 rounded-lg p-4 text-white">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-xs text-gray-400">
-                    Gói cấu hình: {db.cpu ?? 0} vCPU • {db.ram ?? 0} GB RAM • {totalStorage} GB Ổ đĩa
-                  </span>
-                </div>
-                <div className="space-y-3 text-xs">
-                  <div>
-                    <div className="flex justify-between mb-1">
-                      <span>Memory used (mẫu)</span>
-                      <span>— / {db.ram ?? 0} GB</span>
-                    </div>
-                    <div className="h-1.5 bg-gray-700 rounded-full overflow-hidden">
-                      <div className="h-full bg-blue-500 rounded-full" style={{ width: '40%' }} />
-                    </div>
-                  </div>
-                  <div>
-                    <div className="flex justify-between mb-1">
-                      <span>CPU (mẫu)</span>
-                      <span>— / {db.cpu ?? 0} vCPU</span>
-                    </div>
-                    <div className="h-1.5 bg-gray-700 rounded-full overflow-hidden">
-                      <div className="h-full bg-emerald-500 rounded-full" style={{ width: '25%' }} />
-                    </div>
-                  </div>
-                  <div>
-                    <div className="flex justify-between mb-1">
-                      <span>Storage used ({storagePercent}%)</span>
-                      <span>
-                        {usedStorage} / {totalStorage} GB
-                      </span>
-                    </div>
-                    <div className="h-1.5 bg-gray-700 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-amber-500 rounded-full"
-                        style={{ width: `${storagePercent}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <CpuUsageChart />
-              </div>
-            </div>
+            <DatabaseResourceUsage
+              databaseId={db.id}
+              status={db.status}
+              cpuLimit={db.cpu ?? 0}
+              ramLimit={db.ram ?? 0}
+              storageLimit={totalStorage}
+              usedStorage={usedStorage}
+            />
           </div>
         )}
 
