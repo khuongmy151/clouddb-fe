@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Plus, Pencil, Trash2, Lock, Unlock, Loader2, AlertCircle } from 'lucide-react';
+import { UI_CONFIG } from '../../core/config/constants';
 import { userApi } from './api/userApi';
 import type { UserResponse } from './types/user';
 
@@ -17,13 +18,11 @@ export default function Users() {
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
-  const pageSize = 10;
+  const pageSize = UI_CONFIG.DEFAULT_PAGE_SIZE;
 
-  // State cho các thao tác (xóa, ban, unban)
   const [deletingUser, setDeletingUser] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // Load users
   const fetchUsers = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -46,20 +45,17 @@ export default function Users() {
     } finally {
       setLoading(false);
     }
-  }, [search, roleFilter, statusFilter, page]);
+  }, [search, roleFilter, statusFilter, page, pageSize]);
 
   useEffect(() => {
-    // Debounce tìm kiếm
-    const timer = setTimeout(fetchUsers, 300);
+    const timer = setTimeout(fetchUsers, UI_CONFIG.SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [fetchUsers]);
 
-  // Reset page khi thay đổi bộ lọc
   useEffect(() => {
     setPage(0);
   }, [search, roleFilter, statusFilter]);
 
-  // Xử lý xóa người dùng
   const handleDelete = async (username: string) => {
     if (!window.confirm(`Bạn có chắc chắn muốn xóa người dùng "${username}"?`)) return;
     setDeletingUser(username);
@@ -74,30 +70,29 @@ export default function Users() {
       });
     } finally {
       setDeletingUser(null);
-      setTimeout(() => setActionMessage(null), 3000);
+      setTimeout(() => setActionMessage(null), UI_CONFIG.TOAST_DURATION_MS);
     }
   };
 
-  // Xử lý Ban / Unban
   const handleToggleBan = async (user: UserResponse) => {
     try {
       if (user.status === 'ACTIVE') {
         const reason = window.prompt(`Nhập lý do khóa tài khoản "${user.username}":`);
-        if (!reason || !reason.trim()) return; // Hủy nếu không nhập lý do
+        if (!reason || !reason.trim()) return;
         await userApi.banUser(user.username, reason.trim());
         setActionMessage({ type: 'success', text: `Đã khóa tài khoản "${user.username}"` });
       } else {
         await userApi.unbanUser(user.username);
         setActionMessage({ type: 'success', text: `Đã mở khóa tài khoản "${user.username}"` });
       }
-      fetchUsers(); // Reload danh sách
+      fetchUsers();
     } catch (err: any) {
       setActionMessage({
         type: 'error',
         text: err.response?.data?.message || 'Thao tác thất bại',
       });
     } finally {
-      setTimeout(() => setActionMessage(null), 3000);
+      setTimeout(() => setActionMessage(null), UI_CONFIG.TOAST_DURATION_MS);
     }
   };
 
@@ -176,7 +171,6 @@ export default function Users() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {/* Trạng thái Loading */}
               {loading && (
                 <tr>
                   <td colSpan={7} className="px-4 py-8 text-center text-gray-500">
@@ -186,7 +180,6 @@ export default function Users() {
                 </tr>
               )}
 
-              {/* Trạng thái Lỗi */}
               {!loading && error && (
                 <tr>
                   <td colSpan={7} className="px-4 py-8 text-center text-red-600">
@@ -196,7 +189,6 @@ export default function Users() {
                 </tr>
               )}
 
-              {/* Trạng thái Không có dữ liệu */}
               {!loading && !error && users.length === 0 && (
                 <tr>
                   <td colSpan={7} className="px-4 py-8 text-center text-gray-500">
@@ -205,7 +197,6 @@ export default function Users() {
                 </tr>
               )}
 
-              {/* Hiển thị dữ liệu */}
               {!loading &&
                 !error &&
                 users.map((user) => (
@@ -247,7 +238,6 @@ export default function Users() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
-                        {/* Nút Sửa */}
                         <Link
                           to={`/users/edit/${user.username}`}
                           className="p-1.5 text-blue-600 hover:bg-blue-50 rounded"
@@ -255,8 +245,7 @@ export default function Users() {
                         >
                           <Pencil className="w-4 h-4" />
                         </Link>
-                        
-                        {/* Nút Xóa */}
+
                         <button
                           onClick={() => handleDelete(user.username)}
                           disabled={deletingUser === user.username}
@@ -270,7 +259,6 @@ export default function Users() {
                           )}
                         </button>
 
-                        {/* Nút Khóa / Mở khóa */}
                         <button
                           onClick={() => handleToggleBan(user)}
                           className="p-1.5 text-amber-600 hover:bg-amber-50 rounded"
@@ -304,8 +292,7 @@ export default function Users() {
             >
               Trước
             </button>
-            
-            {/* Render số trang */}
+
             {Array.from({ length: totalPages }).map((_, i) => (
               <button
                 key={i}

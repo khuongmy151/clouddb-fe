@@ -1,4 +1,5 @@
 import axiosClient from '../../../core/api/axiosClient';
+import { env } from '../../../core/config/env';
 
 export type DatabaseStatus = 'CREATING' | 'RUNNING' | 'STOPPED' | 'FAILED';
 
@@ -59,8 +60,6 @@ export interface DatabaseResourcesResponse {
   updatedAt: string | null;
   history: ResourceHistoryPoint[];
 }
-
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
 
 function extractFilenameFromDisposition(disposition?: string, fallback = 'database.log'): string {
   if (!disposition) return fallback;
@@ -126,13 +125,13 @@ export const databaseApi = {
     await axiosClient.delete(`/databases/${id}`);
   },
 
-  getLogStreamUrl: (id: number, tail = 200): string => {
-    return `${API_BASE_URL}/databases/${id}/logs/stream?tail=${tail}`;
+  getLogStreamUrl: (id: number, tail = env.logStreamTail): string => {
+    return `${env.apiUrl}/databases/${id}/logs/stream?tail=${tail}`;
   },
 
   downloadDatabaseLogs: async (
     id: number,
-    tail = 2000
+    tail = env.logDownloadTail
   ): Promise<{ blob: Blob; filename: string }> => {
     const response = await axiosClient.get<Blob>(`/databases/${id}/logs/download`, {
       params: { tail },

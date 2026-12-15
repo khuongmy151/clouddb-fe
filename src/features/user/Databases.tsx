@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { dbConfigApi, getErrorMessage } from '../admin/api/dbConfigApi';
 import type { TypeDatabase } from '../admin/types/dbConfig';
+import { env } from '../../core/config/env';
+import { UI_CONFIG } from '../../core/config/constants';
 import { formatDateTime } from '../../core/utils/date';
 import {
   databaseApi,
@@ -21,7 +23,7 @@ import {
   type DatabaseResponse,
 } from './api/databaseApi';
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = UI_CONFIG.DEFAULT_PAGE_SIZE;
 
 export default function Databases() {
   const [dbs, setDbs] = useState<DatabaseResponse[]>([]);
@@ -63,7 +65,7 @@ export default function Databases() {
     fetchInitialData();
   }, [fetchInitialData]);
 
-  // Tự động poll mỗi 3 giây nếu danh sách đang có DB ở trạng thái CREATING
+  // Tự động poll nếu danh sách đang có DB ở trạng thái CREATING
   const hasCreatingDb = useMemo(
     () => dbs.some((d) => d.status === 'CREATING'),
     [dbs]
@@ -79,12 +81,11 @@ export default function Databases() {
       } catch {
         // Bỏ qua lỗi mạng tạm thời khi poll nền
       }
-    }, 3000);
+    }, env.dbCreatingPollMs);
 
     return () => window.clearInterval(timer);
   }, [hasCreatingDb]);
 
-  // Lọc theo tên & loại DB
   const filtered = useMemo(() => {
     const keyword = search.trim().toLowerCase();
     return dbs.filter((d) => {
@@ -94,7 +95,6 @@ export default function Databases() {
     });
   }, [dbs, search, filterType]);
 
-  // Reset về trang 1 khi thay đổi bộ lọc
   useEffect(() => {
     setPage(1);
   }, [search, filterType]);
@@ -183,7 +183,6 @@ export default function Databases() {
         </div>
       </div>
 
-      {/* Lỗi thao tác Start / Stop / Restart */}
       {actionError && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">

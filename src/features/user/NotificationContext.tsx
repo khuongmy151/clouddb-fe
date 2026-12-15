@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { notificationApi, type NotificationResponse } from './api/notificationApi';
 import { useAuth } from '../auth/AuthContext';
+import { env } from '../../core/config/env';
+import { UI_CONFIG } from '../../core/config/constants';
 
 interface NotificationContextType {
   notifications: NotificationResponse[];
@@ -18,10 +20,7 @@ interface NotificationContextType {
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
 
 export const NotificationProvider = ({ children }: { children: React.ReactNode }) => {
-  // Lấy user và loading từ AuthContext
   const { user, loading: authLoading } = useAuth();
-  
-  // Chỉ coi là đã đăng nhập khi user có dữ liệu
   const isAuthenticated = !!user;
 
   const [notifications, setNotifications] = useState<NotificationResponse[]>([]);
@@ -30,13 +29,15 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
   const [totalElements, setTotalElements] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [page, setPage] = useState(0);
-  const PAGE_SIZE = 10;
 
   const fetchNotifications = async (pageToFetch = page) => {
     if (!isAuthenticated) return;
     setLoading(true);
     try {
-      const res = await notificationApi.getNotifications(pageToFetch, PAGE_SIZE);
+      const res = await notificationApi.getNotifications(
+        pageToFetch,
+        UI_CONFIG.DEFAULT_PAGE_SIZE
+      );
       setNotifications(res.data.content);
       setTotalElements(res.data.totalElements);
       setTotalPages(res.data.totalPages);
@@ -85,7 +86,6 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
       fetchNotifications(0);
       fetchUnreadCount();
     }
-    // Reset dữ liệu nếu user logout
     if (!authLoading && !isAuthenticated) {
       setNotifications([]);
       setUnreadCount(0);
@@ -97,20 +97,16 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
   useEffect(() => {
     if (authLoading || !isAuthenticated) return;
 
-    const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080';
-    const eventSource = new EventSource(`${baseUrl}/notifications/subscribe`, {
+    const eventSource = new EventSource(`${env.apiUrl}/notifications/subscribe`, {
       withCredentials: true,
     });
 
     eventSource.addEventListener('notification', (e) => {
       try {
         const newNotif: NotificationResponse = JSON.parse(e.data);
-        
-        // Thêm vào đầu danh sách
         setNotifications((prev) => [newNotif, ...prev]);
         setUnreadCount((prev) => prev + 1);
         setTotalElements((prev) => prev + 1);
-        
         console.log('🔔 Có thông báo mới:', newNotif);
       } catch (err) {
         console.error('Lỗi parse SSE data:', err);
@@ -118,7 +114,6 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
     });
 
     eventSource.onerror = (err) => {
-      // Lỗi này thường xảy ra khi mất kết nối mạng, trình duyệt sẽ tự retry
       console.warn('SSE Error (có thể do mất mạng, đang tự kết nối lại):', err);
     };
 

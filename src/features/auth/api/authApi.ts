@@ -1,7 +1,6 @@
 // src/features/auth/api/authApi.ts
-import axios from 'axios'; // hoặc fetch nếu bạn không dùng axios
-
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8080'; // chỉnh port backend của bạn
+import axios from 'axios';
+import { env } from '../../../core/config/env';
 
 export interface LoginRequest {
   usernameOrEmail: string;
@@ -16,18 +15,18 @@ export interface LoginResponse {
 
 export const authApi = {
   login: async (data: LoginRequest): Promise<LoginResponse> => {
-    const res = await axios.post(`${API_BASE}/auth/login`, data, {
+    const res = await axios.post(`${env.apiUrl}/auth/login`, data, {
       withCredentials: true,
     });
     return res.data;
   },
 
   logout: async (): Promise<void> => {
-    await axios.post(`${API_BASE}/auth/logout`, null, { withCredentials: true });
+    await axios.post(`${env.apiUrl}/auth/logout`, null, { withCredentials: true });
   },
 
   me: async (): Promise<LoginResponse> => {
-    const res = await axios.get(`${API_BASE}/auth/me`, { withCredentials: true });
+    const res = await axios.get(`${env.apiUrl}/auth/me`, { withCredentials: true });
     return res.data;
   },
 };

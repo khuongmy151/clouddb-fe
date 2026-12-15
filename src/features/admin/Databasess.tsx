@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
+import { UI_CONFIG } from "../../core/config/constants";
 import { adminDatabaseApi } from "./api/databaseApi";
 import { dbConfigApi, getErrorMessage } from "./api/dbConfigApi";
 import type {
@@ -14,7 +15,7 @@ import DatabaseStatsCards from "./components/databases/DatabaseStatsCards";
 import DatabaseFilters from "./components/databases/DatabaseFilters";
 import DatabaseTable from "./components/databases/DatabaseTable";
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = UI_CONFIG.DEFAULT_PAGE_SIZE;
 
 export default function Databases() {
   // Data
@@ -53,7 +54,7 @@ export default function Databases() {
     const timer = setTimeout(() => {
       setDebouncedSearch(searchInput.trim());
       setPage(0);
-    }, 350);
+    }, UI_CONFIG.SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [searchInput]);
 

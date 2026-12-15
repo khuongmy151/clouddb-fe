@@ -1,5 +1,7 @@
 import { Link } from "react-router-dom";
 import { Loader2 } from "lucide-react";
+import { UI_CONFIG } from "../../../../core/config/constants";
+import { formatUsagePair } from "../../../../core/utils/formatStorage";
 import type { TopDatabaseItem } from "../../api/monitoringApi";
 
 export type MonitoringSortKey = "cpu" | "ram" | "storage";
@@ -46,14 +48,14 @@ function getEngineStyle(engineName: string): { label: string; className: string 
 }
 
 function getUsageColor(value: number) {
-  if (value >= 85) return "bg-red-500";
-  if (value >= 70) return "bg-amber-500";
+  if (value >= UI_CONFIG.USAGE_DANGER_PERCENT) return "bg-red-500";
+  if (value >= UI_CONFIG.USAGE_WARN_PERCENT) return "bg-amber-500";
   return "bg-blue-600";
 }
 
 function getUsageTextColor(value: number) {
-  if (value >= 85) return "text-red-600";
-  if (value >= 70) return "text-amber-600";
+  if (value >= UI_CONFIG.USAGE_DANGER_PERCENT) return "text-red-600";
+  if (value >= UI_CONFIG.USAGE_WARN_PERCENT) return "text-amber-600";
   return "text-blue-700";
 }
 
@@ -228,14 +230,20 @@ export default function TopDatabasesTable({
                     <td className="px-5 py-4">
                       <ResourceBar
                         value={database.ramPercent}
-                        detail={`${Math.round(database.ramUsedMb)} / ${Math.round(database.ramLimitMb)} MB`}
+                        detail={formatUsagePair(
+                          database.ramUsedMb / 1024,
+                          database.ramLimitMb / 1024
+                        )}
                       />
                     </td>
 
                     <td className="px-5 py-4">
                       <ResourceBar
                         value={database.storagePercent}
-                        detail={`${database.storageUsedGb.toFixed(2)} / ${database.storageLimitGb} GB`}
+                        detail={formatUsagePair(
+                          database.storageUsedGb,
+                          database.storageLimitGb
+                        )}
                       />
                     </td>
                   </tr>

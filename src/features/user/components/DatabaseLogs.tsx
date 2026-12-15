@@ -9,6 +9,8 @@ import {
   RefreshCw,
   Search,
 } from 'lucide-react';
+import { env } from '../../../core/config/env';
+import { UI_CONFIG } from '../../../core/config/constants';
 import {
   databaseApi,
   type DatabaseLogLevel,
@@ -29,9 +31,10 @@ type LogEntry = DatabaseLogLine & {
 
 type ConnectionState = 'connecting' | 'live' | 'ended' | 'timeout' | 'error';
 
-const MAX_DISPLAY_LINES = 200;
-const DOWNLOAD_LINES = 2000;
-const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+const MAX_DISPLAY_LINES = env.logStreamTail;
+const DOWNLOAD_LINES = env.logDownloadTail;
+const IDLE_TIMEOUT_MS = env.logIdleTimeoutMs;
+const IDLE_TIMEOUT_MINUTES = Math.round(IDLE_TIMEOUT_MS / 60_000);
 const IDLE_CHECK_INTERVAL_MS = 15 * 1000;
 const ACTIVITY_THROTTLE_MS = 3 * 1000;
 
@@ -91,11 +94,10 @@ export default function DatabaseLogs({
     }
     setConnectionState('timeout');
     setStatusNote(
-      'Luồng log đã tự động ngắt sau 15 phút không tương tác. Nhấn "Kết nối lại" để tiếp tục theo dõi.'
+      `Luồng log đã tự động ngắt sau ${IDLE_TIMEOUT_MINUTES} phút không tương tác. Nhấn "Kết nối lại" để tiếp tục theo dõi.`
     );
   }, []);
 
-  // Mở kết nối SSE (chỉ đóng khi unmount hẳn khỏi trang chi tiết, đổi DB, đổi trạng thái hoặc quá 15 phút treo)
   useEffect(() => {
     if (isFailed) {
       setLogs([]);
@@ -122,7 +124,7 @@ export default function DatabaseLogs({
         setStatusNote(
           data.live
             ? null
-            : 'Container đang dừng — hiển thị tối đa 200 dòng log gần nhất.'
+            : `Container đang dừng — hiển thị tối đa ${MAX_DISPLAY_LINES} dòng log gần nhất.`
         );
       } catch {
         setConnectionState('live');
@@ -185,7 +187,6 @@ export default function DatabaseLogs({
     };
   }, [databaseId, isFailed, isLiveEligible, reconnectKey]);
 
-  // Kiểm tra khi quay lại tab Log nội bộ (Overview/Backup -> Log)
   useEffect(() => {
     isVisibleRef.current = isVisible;
     if (isVisible && connectionState === 'live') {
@@ -197,7 +198,6 @@ export default function DatabaseLogs({
     }
   }, [isVisible, connectionState, triggerIdleTimeout]);
 
-  // Theo dõi tương tác người dùng và kiểm tra mốc treo 15 phút
   useEffect(() => {
     if (connectionState !== 'live') return;
 
@@ -291,7 +291,7 @@ export default function DatabaseLogs({
       .join('\n');
     await navigator.clipboard.writeText(text);
     setCopied(true);
-    window.setTimeout(() => setCopied(false), 1500);
+    window.setTimeout(() => setCopied(false), UI_CONFIG.COPY_FEEDBACK_MS);
   };
 
   const handleDownload = async () => {

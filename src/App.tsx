@@ -10,7 +10,6 @@ import ForgotPassword from './features/auth/ForgotPassword';
 import Databases from './features/user/Databases';
 import CreateDatabase from './features/user/CreateDatabase';
 import DatabaseDetail from './features/user/DatabaseDetail';
-import Backups from './features/user/Backups';
 import Notifications from './features/user/Notifications';
 import Activities from './features/admin/Activities';
 import Monitoring from './features/admin/Monitoring';
@@ -53,7 +52,6 @@ export default function App() {
             <Route path="/databases" element={<Databases />} />
             <Route path="/databases/create" element={<CreateDatabase />} />
             <Route path="/databases/:id" element={<DatabaseDetail />} />
-            <Route path="/databases/:id/backups" element={<Backups />} />
             <Route path="/notifications" element={<Notifications />} />
             <Route path="/my-activities" element={<PersonalActivities />} />
 

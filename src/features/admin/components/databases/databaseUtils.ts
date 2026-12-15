@@ -1,3 +1,4 @@
+import { UI_CONFIG } from "../../../../core/config/constants";
 import type { DatabaseStatus } from "../../types/database";
 
 export const statusStyles: Record<DatabaseStatus, string> = {
@@ -39,8 +40,8 @@ export function getEngineMeta(engineName: string): {
 
 export function getUsageColor(percent: number | null): string {
   if (percent === null) return "text-slate-400";
-  if (percent >= 85) return "text-red-600 font-semibold";
-  if (percent >= 70) return "text-amber-600 font-semibold";
+  if (percent >= UI_CONFIG.USAGE_DANGER_PERCENT) return "text-red-600 font-semibold";
+  if (percent >= UI_CONFIG.USAGE_WARN_PERCENT) return "text-amber-600 font-semibold";
   return "text-slate-700 font-medium";
 }
 

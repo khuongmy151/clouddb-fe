@@ -1,9 +1,8 @@
 import axios from 'axios';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
+import { env } from '../config/env';
 
 const axiosClient = axios.create({
-  baseURL: API_URL,
+  baseURL: env.apiUrl,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -18,7 +17,7 @@ axiosClient.interceptors.response.use(
     if (error.response?.status === 401 || error.response?.status === 403) {
       // Xóa bất kỳ dấu vết nào của user trong localStorage (nếu có)
       localStorage.removeItem('user');
-      
+
       // Chỉ chuyển hướng nếu chưa ở trang login để tránh loop
       if (window.location.pathname !== '/login') {
         window.location.href = '/login';

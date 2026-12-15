@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { formatDateTime } from '../../core/utils/date';
+import { UI_CONFIG } from '../../core/config/constants';
 import {
   myActivityApi,
   type ActivityLogResponse,
@@ -37,7 +38,6 @@ const ACTION_COLORS: Record<string, string> = {
   UPDATE_USER: 'bg-yellow-100 text-yellow-700',
 };
 
-// Chỉ hiển thị các action mà user thường có thể tạo ra
 const USER_ACTIONS: ActionType[] = [
   'LOGIN',
   'LOGOUT',
@@ -52,7 +52,7 @@ const USER_ACTIONS: ActionType[] = [
   'RESTORE_DB',
 ];
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = UI_CONFIG.DEFAULT_PAGE_SIZE;
 
 type SortBy = 'id' | 'createdAt';
 type SortDir = 'ASC' | 'DESC';
@@ -63,7 +63,6 @@ export default function PersonalActivities() {
   const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(0);
 
-  // Mặc định sắp xếp ID tăng dần (giống admin)
   const [sortBy, setSortBy] = useState<SortBy>('id');
   const [sortDir, setSortDir] = useState<SortDir>('DESC');
 
@@ -123,7 +122,6 @@ export default function PersonalActivities() {
     fetchLogs(0, { sortBy: by, sortDir: dir });
   };
 
-  // Lọc client-side theo khoảng ngày (backend chưa hỗ trợ filter theo ngày)
   const filteredLogs = logs.filter((log) => {
     if (!fromDate && !toDate) return true;
     const logDate = new Date(log.createdAt);
@@ -135,11 +133,6 @@ export default function PersonalActivities() {
     }
     return true;
   });
-
-  const formatDate = (iso: string) => {
-    const d = new Date(iso);
-    return d.toLocaleString('vi-VN');
-  };
 
   const startIdx = totalElements === 0 ? 0 : page * PAGE_SIZE + 1;
   const endIdx = Math.min((page + 1) * PAGE_SIZE, totalElements);

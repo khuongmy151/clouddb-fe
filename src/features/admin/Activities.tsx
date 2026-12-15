@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { formatDateTime } from '../../core/utils/date';
+import { UI_CONFIG } from '../../core/config/constants';
 import {
   activityApi,
   type ActivityLogResponse,
@@ -39,7 +40,7 @@ const ACTION_COLORS: Record<string, string> = {
   UNBAN_USER: 'bg-green-100 text-green-700',
 };
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = UI_CONFIG.DEFAULT_PAGE_SIZE;
 
 type SortBy = 'id' | 'createdAt';
 type SortDir = 'ASC' | 'DESC';
@@ -51,7 +52,6 @@ export default function Activities() {
   const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(0);
 
-  // Mặc định sắp xếp theo ID tăng dần
   const [sortBy, setSortBy] = useState<SortBy>('id');
   const [sortDir, setSortDir] = useState<SortDir>('DESC');
 
@@ -112,7 +112,6 @@ export default function Activities() {
     fetchLogs(0, { sortBy: by, sortDir: dir });
   };
 
-  // Lọc client-side theo khoảng ngày (vì backend chưa hỗ trợ filter theo ngày)
   const filteredLogs = logs.filter((log) => {
     if (!fromDate && !toDate) return true;
     const logDate = new Date(log.createdAt);
@@ -124,11 +123,6 @@ export default function Activities() {
     }
     return true;
   });
-
-  const formatDate = (iso: string) => {
-    const d = new Date(iso);
-    return d.toLocaleString('vi-VN');
-  };
 
   const startIdx = totalElements === 0 ? 0 : page * PAGE_SIZE + 1;
   const endIdx = Math.min((page + 1) * PAGE_SIZE, totalElements);

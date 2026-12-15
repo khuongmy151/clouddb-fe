@@ -6,6 +6,7 @@ import {
   type DatabaseStatus,
 } from '../api/databaseApi';
 import { getErrorMessage } from '../../admin/api/dbConfigApi';
+import { env } from '../../../core/config/env';
 import { formatUsagePair } from '../../../core/utils/formatStorage';
 
 interface DatabaseResourceUsageProps {
@@ -20,13 +21,6 @@ interface DatabaseResourceUsageProps {
 type HistoryHours = 6 | 12 | 24;
 type ChartMetric = 'cpu' | 'ram';
 type FetchMode = 'initial' | 'manual' | 'auto';
-
-const DEFAULT_AUTO_REFRESH_MS = 180_000; // 3 phút
-const ENV_REFRESH_MS = Number(import.meta.env.VITE_RESOURCE_REFRESH_MS);
-const AUTO_REFRESH_MS =
-  Number.isFinite(ENV_REFRESH_MS) && ENV_REFRESH_MS >= 60_000
-    ? ENV_REFRESH_MS
-    : DEFAULT_AUTO_REFRESH_MS;
 
 export default function DatabaseResourceUsage({
   databaseId,
@@ -68,7 +62,6 @@ export default function DatabaseResourceUsage({
           setError(null);
         }
       } catch (err) {
-        // Bỏ qua lỗi mạng tạm thời khi tự động làm mới ngầm
         if (mode !== 'auto') {
           setError(getErrorMessage(err));
         }
@@ -84,19 +77,17 @@ export default function DatabaseResourceUsage({
     [databaseId, hours]
   );
 
-  // Tải lần đầu và khi đổi khung giờ / trạng thái container
   useEffect(() => {
     fetchResources('initial');
   }, [fetchResources, status]);
 
-  // Tự động làm mới định kỳ khi container đang RUNNING và tab đang hiển thị
   useEffect(() => {
     if (status !== 'RUNNING') return;
 
     const timer = window.setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       fetchResources('auto');
-    }, AUTO_REFRESH_MS);
+    }, env.resourceRefreshMs);
 
     return () => window.clearInterval(timer);
   }, [fetchResources, status]);
@@ -126,7 +117,7 @@ export default function DatabaseResourceUsage({
       })
     : null;
 
-  const autoRefreshMinutes = Math.round(AUTO_REFRESH_MS / 60_000);
+  const autoRefreshMinutes = Math.round(env.resourceRefreshMs / 60_000);
 
   return (
     <div>
@@ -297,7 +288,6 @@ export default function DatabaseResourceUsage({
           ) : (
             <div>
               <div className="relative h-48 pl-10 pr-2 pt-5 pb-1">
-                {/* Đường lưới ngang 0% - 50% - 100% */}
                 {[100, 50, 0].map((tick) => (
                   <div
                     key={tick}
@@ -311,7 +301,6 @@ export default function DatabaseResourceUsage({
                   </div>
                 ))}
 
-                {/* Các cột dữ liệu */}
                 <div className="relative z-10 h-full flex items-end gap-2">
                   {history.map((point) => {
                     const value =
@@ -343,7 +332,6 @@ export default function DatabaseResourceUsage({
                 </div>
               </div>
 
-              {/* Nhãn trục X */}
               <div className="pl-10 pr-2 mt-2 flex gap-2">
                 {history.map((point) => (
                   <div

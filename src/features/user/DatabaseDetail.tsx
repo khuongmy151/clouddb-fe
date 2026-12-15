@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import { dbConfigApi, getErrorMessage } from '../admin/api/dbConfigApi';
 import type { TypeDatabase } from '../admin/types/dbConfig';
+import { env } from '../../core/config/env';
+import { UI_CONFIG } from '../../core/config/constants';
 import { formatDateTime } from '../../core/utils/date';
 import {
   databaseApi,
@@ -30,8 +32,6 @@ import {
 } from './api/databaseApi';
 
 export default function DatabaseDetail() {
-  const DEFAULT_DB_NAME = 'defaultdb';
-
   const { id } = useParams();
   const navigate = useNavigate();
   const dbId = Number(id);
@@ -89,7 +89,7 @@ export default function DatabaseDetail() {
     fetchDetail();
   }, [fetchDetail]);
 
-  // Tự động poll mỗi 3 giây khi DB đang ở trạng thái CREATING
+  // Tự động poll khi DB đang ở trạng thái CREATING
   useEffect(() => {
     if (!db || db.status !== 'CREATING') return;
 
@@ -100,7 +100,7 @@ export default function DatabaseDetail() {
       } catch {
         // Bỏ qua lỗi mạng tạm thời khi poll nền
       }
-    }, 3000);
+    }, env.dbCreatingPollMs);
 
     return () => window.clearInterval(timer);
   }, [db?.id, db?.status]);
@@ -151,7 +151,7 @@ export default function DatabaseDetail() {
     setCopiedField(field);
     window.setTimeout(() => {
       setCopiedField((prev) => (prev === field ? null : prev));
-    }, 1500);
+    }, UI_CONFIG.COPY_FEEDBACK_MS);
   };
 
   if (loading) {
@@ -212,7 +212,6 @@ export default function DatabaseDetail() {
 
   return (
     <div className="space-y-4">
-      {/* Back */}
       <Link
         to="/databases"
         className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700"
@@ -221,7 +220,6 @@ export default function DatabaseDetail() {
         Quay lại
       </Link>
 
-      {/* Banner trạng thái CREATING / FAILED */}
       {db.status === 'CREATING' && (
         <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800 flex items-center gap-2.5">
           <Loader2 className="w-4 h-4 animate-spin shrink-0" />
@@ -240,7 +238,6 @@ export default function DatabaseDetail() {
         </div>
       )}
 
-      {/* Thông báo lỗi thao tác */}
       {actionMessage && (
         <div
           className={`rounded-xl border px-4 py-3 text-sm flex items-center justify-between gap-3 ${
@@ -298,7 +295,6 @@ export default function DatabaseDetail() {
             </div>
           </div>
 
-          {/* Nút điều khiển container */}
           {isControllable && (
             <div className="flex items-center gap-2">
               {db.status === 'RUNNING' ? (
@@ -410,8 +406,8 @@ export default function DatabaseDetail() {
                   {
                     key: 'database',
                     label: 'Database mặc định',
-                    display: DEFAULT_DB_NAME,
-                    copyValue: DEFAULT_DB_NAME,
+                    display: env.defaultDbName,
+                    copyValue: env.defaultDbName,
                   },
                   {
                     key: 'username',
@@ -484,7 +480,7 @@ export default function DatabaseDetail() {
           </div>
         )}
 
-        {/* ===== LOG (Realtime SSE - giữ luồng khi chuyển tab, timeout sau 15 phút treo) ===== */}
+        {/* ===== LOG ===== */}
         {hasOpenedLogTab && (
           <div className={activeTab === 'log' ? 'block' : 'hidden'}>
             <DatabaseLogs
@@ -529,7 +525,6 @@ export default function DatabaseDetail() {
         </div>
       </section>
 
-      {/* Modal Xóa Database */}
       <DeleteDatabaseModal
         isOpen={showDeleteModal}
         databaseName={db.name}
