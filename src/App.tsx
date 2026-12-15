@@ -17,8 +17,9 @@ import Monitoring from './features/admin/Monitoring';
 import PersonalActivities from './features/user/PersonalActivities';
 import Settings from './features/admin/Settings';
 import ProfileEdit from './features/profile/ProfileEdit';
-import Databasess from "./features/admin/Databasess";
+import Databasess from './features/admin/Databasess';
 import ProtectedRoute from './features/auth/ProtectedRoute';
+import AdminRoute from './features/auth/AdminRoute';
 
 // Import NotificationProvider
 import { NotificationProvider } from './features/user/NotificationContext';
@@ -44,23 +45,28 @@ export default function App() {
         {/* Sử dụng NotificationLayout để bọc Provider */}
         <Route element={<NotificationLayout />}>
           <Route element={<MainLayout />}>
+            {/* Route dùng chung cho cả User và Admin */}
             <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/users" element={<Users />} />
-            <Route path="/users/add" element={<UserForm />} />
-            <Route path="/users/edit/:id" element={<UserForm />} />
             <Route path="/profile" element={<Profile />} />
+            <Route path="/profile/edit" element={<ProfileEdit />} />
             <Route path="/change-password" element={<ChangePassword />} />
             <Route path="/databases" element={<Databases />} />
             <Route path="/databases/create" element={<CreateDatabase />} />
             <Route path="/databases/:id" element={<DatabaseDetail />} />
             <Route path="/databases/:id/backups" element={<Backups />} />
             <Route path="/notifications" element={<Notifications />} />
-            <Route path="/activities" element={<Activities />} />
-            <Route path="/monitoring" element={<Monitoring />} />
             <Route path="/my-activities" element={<PersonalActivities />} />
-            <Route path="/settings" element={<Settings />} />
-            <Route path="/profile/edit" element={<ProfileEdit />} />
-            <Route path="/admin/databasess" element={<Databasess />} />
+
+            {/* Route chỉ dành cho Admin */}
+            <Route element={<AdminRoute />}>
+              <Route path="/admin/databasess" element={<Databasess />} />
+              <Route path="/users" element={<Users />} />
+              <Route path="/users/add" element={<UserForm />} />
+              <Route path="/users/edit/:id" element={<UserForm />} />
+              <Route path="/activities" element={<Activities />} />
+              <Route path="/monitoring" element={<Monitoring />} />
+              <Route path="/settings" element={<Settings />} />
+            </Route>
           </Route>
         </Route>
       </Route>

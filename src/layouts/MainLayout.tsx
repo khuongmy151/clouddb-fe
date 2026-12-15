@@ -17,23 +17,36 @@ import {
   Info,
 } from 'lucide-react';
 import { useAuth } from '../features/auth/AuthContext';
+import { isAdminRole } from '../features/auth/AdminRoute';
 import { useNotifications } from '../features/user/NotificationContext';
 import { formatRelativeTime } from '../core/utils/date';
 import type { NotificationResponse } from '../features/user/api/notificationApi';
 
 type MenuItem =
-  | { to: string; icon: React.ComponentType<{ className?: string }>; label: string; type?: never }
-  | { type: 'divider'; to?: never; icon?: never; label?: never };
+  | {
+      to: string;
+      icon: React.ComponentType<{ className?: string }>;
+      label: string;
+      adminOnly?: boolean;
+      type?: never;
+    }
+  | {
+      type: 'divider';
+      adminOnly?: boolean;
+      to?: never;
+      icon?: never;
+      label?: never;
+    };
 
 const menuItems: MenuItem[] = [
   { to: '/dashboard', icon: Home, label: 'Trang chủ' },
   { to: '/databases', icon: Database, label: 'Database của tôi' },
-  { type: 'divider' },
-  { to: '/admin/databasess', icon: Database, label: 'Quản lý Database' },
-  { to: '/users', icon: Users, label: 'Quản lý người dùng' },
-  { to: '/monitoring', icon: Server, label: 'Giám sát hệ thống' },
-  { to: '/activities', icon: Activity, label: 'Nhật ký hoạt động' },
-  { to: '/settings', icon: Settings, label: 'Cài đặt' },
+  { type: 'divider', adminOnly: true },
+  { to: '/admin/databasess', icon: Database, label: 'Quản lý Database', adminOnly: true },
+  { to: '/users', icon: Users, label: 'Quản lý người dùng', adminOnly: true },
+  { to: '/monitoring', icon: Server, label: 'Giám sát hệ thống', adminOnly: true },
+  { to: '/activities', icon: Activity, label: 'Nhật ký hoạt động', adminOnly: true },
+  { to: '/settings', icon: Settings, label: 'Cài đặt', adminOnly: true },
 ];
 
 // Map typeNotification → icon
@@ -59,6 +72,9 @@ export default function MainLayout() {
 
   const { user, logout } = useAuth();
   const { notifications, unreadCount, markAsRead } = useNotifications();
+
+  const isAdmin = isAdminRole(user?.role);
+  const visibleMenuItems = menuItems.filter((item) => !item.adminOnly || isAdmin);
 
   // Lấy tối đa 7 thông báo mới nhất để hiển thị trong dropdown
   const recentNotifs = notifications.slice(0, 7);
@@ -105,7 +121,7 @@ export default function MainLayout() {
           </div>
         </div>
         <nav className="flex-1 py-4 overflow-y-auto">
-          {menuItems.map((item, index) => {
+          {visibleMenuItems.map((item, index) => {
             if (item.type === 'divider') {
               return (
                 <div
@@ -120,9 +136,10 @@ export default function MainLayout() {
                 key={item.to}
                 to={item.to}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-4 py-2.5 mx-2 rounded-lg text-sm transition-colors ${isActive
-                    ? 'bg-blue-600 text-white'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                  `flex items-center gap-3 px-4 py-2.5 mx-2 rounded-lg text-sm transition-colors ${
+                    isActive
+                      ? 'bg-blue-600 text-white'
+                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                   }`
                 }
               >
@@ -186,21 +203,22 @@ export default function MainLayout() {
                           <div
                             key={n.id}
                             onClick={() => handleNotificationClick(n)}
-                            className={`flex items-start gap-3 px-4 py-3 hover:bg-gray-50 cursor-pointer border-b border-gray-50 last:border-0 ${!n.isRead ? 'bg-blue-50/40' : ''
-                              }`}
+                            className={`flex items-start gap-3 px-4 py-3 hover:bg-gray-50 cursor-pointer border-b border-gray-50 last:border-0 ${
+                              !n.isRead ? 'bg-blue-50/40' : ''
+                            }`}
                           >
                             <div
-                              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${colorMap[n.typeNotification] || 'text-gray-500 bg-gray-50'
-                                }`}
+                              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                                colorMap[n.typeNotification] || 'text-gray-500 bg-gray-50'
+                              }`}
                             >
                               <Icon className="w-4 h-4" />
                             </div>
                             <div className="flex-1 min-w-0">
                               <p
-                                className={`text-sm leading-snug ${!n.isRead
-                                  ? 'font-medium text-gray-900'
-                                  : 'text-gray-600'
-                                  }`}
+                                className={`text-sm leading-snug ${
+                                  !n.isRead ? 'font-medium text-gray-900' : 'text-gray-600'
+                                }`}
                               >
                                 {n.content}
                               </p>
@@ -258,8 +276,9 @@ export default function MainLayout() {
                 </span>
 
                 <ChevronDown
-                  className={`w-4 h-4 text-gray-400 transition ${openUserMenu ? 'rotate-180' : ''
-                    }`}
+                  className={`w-4 h-4 text-gray-400 transition ${
+                    openUserMenu ? 'rotate-180' : ''
+                  }`}
                 />
               </button>
 
