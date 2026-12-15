@@ -12,6 +12,10 @@ import type {
 } from "../../types/database";
 import { formatDateTime } from "../../../../core/utils/date";
 import {
+  formatLimitFromGb,
+  formatUsagePair,
+} from "../../../../core/utils/formatStorage";
+import {
   formatNumber,
   formatPercent,
   getEngineMeta,
@@ -50,6 +54,14 @@ export default function DatabaseTable({
     ) : (
       <ArrowUp size={13} className="text-blue-600" />
     );
+  };
+
+  const renderRamDetail = (db: AdminDatabaseItem) => {
+    if (db.ramUsage !== null && db.ramLimit !== null) {
+      const usedRamGb = (db.ramUsage / 100) * db.ramLimit;
+      return formatUsagePair(usedRamGb, db.ramLimit);
+    }
+    return formatLimitFromGb(db.ramLimit);
   };
 
   return (
@@ -190,7 +202,7 @@ export default function DatabaseTable({
                         {formatPercent(db.ramUsage)}
                       </p>
                       <p className="text-xs text-slate-400">
-                        {formatNumber(db.ramLimit)} GB
+                        {renderRamDetail(db)}
                       </p>
                     </td>
 
@@ -203,8 +215,7 @@ export default function DatabaseTable({
                         {formatPercent(db.storageUsagePercent)}
                       </p>
                       <p className="text-xs text-slate-400">
-                        {formatNumber(db.usedStorage)} /{" "}
-                        {formatNumber(db.storageLimit)} GB
+                        {formatUsagePair(db.usedStorage, db.storageLimit)}
                       </p>
                     </td>
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, Clock3, Loader2, RefreshCw } from 'lucide-react';
 import {
   databaseApi,
@@ -6,6 +6,7 @@ import {
   type DatabaseStatus,
 } from '../api/databaseApi';
 import { getErrorMessage } from '../../admin/api/dbConfigApi';
+import { formatUsagePair } from '../../../core/utils/formatStorage';
 
 interface DatabaseResourceUsageProps {
   databaseId: number;
@@ -18,6 +19,14 @@ interface DatabaseResourceUsageProps {
 
 type HistoryHours = 6 | 12 | 24;
 type ChartMetric = 'cpu' | 'ram';
+type FetchMode = 'initial' | 'manual' | 'auto';
+
+const DEFAULT_AUTO_REFRESH_MS = 180_000; // 3 phút
+const ENV_REFRESH_MS = Number(import.meta.env.VITE_RESOURCE_REFRESH_MS);
+const AUTO_REFRESH_MS =
+  Number.isFinite(ENV_REFRESH_MS) && ENV_REFRESH_MS >= 60_000
+    ? ENV_REFRESH_MS
+    : DEFAULT_AUTO_REFRESH_MS;
 
 export default function DatabaseResourceUsage({
   databaseId,
@@ -34,32 +43,62 @@ export default function DatabaseResourceUsage({
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const inFlightRef = useRef(false);
+
   const fetchResources = useCallback(
-    async (refresh = false) => {
-      if (refresh) {
+    async (mode: FetchMode = 'initial') => {
+      if (mode === 'auto' && inFlightRef.current) return;
+
+      inFlightRef.current = true;
+      if (mode === 'manual') {
         setRefreshing(true);
-      } else {
+        setError(null);
+      } else if (mode === 'initial') {
         setLoading(true);
+        setError(null);
       }
-      setError(null);
+
       try {
         const res = await databaseApi.getDatabaseResources(databaseId, {
           hours,
-          refresh,
+          refresh: mode === 'manual' || mode === 'auto',
         });
         setData(res);
+        if (mode === 'auto') {
+          setError(null);
+        }
       } catch (err) {
-        setError(getErrorMessage(err));
+        // Bỏ qua lỗi mạng tạm thời khi tự động làm mới ngầm
+        if (mode !== 'auto') {
+          setError(getErrorMessage(err));
+        }
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        inFlightRef.current = false;
+        if (mode === 'manual') {
+          setRefreshing(false);
+        } else if (mode === 'initial') {
+          setLoading(false);
+        }
       }
     },
     [databaseId, hours]
   );
 
+  // Tải lần đầu và khi đổi khung giờ / trạng thái container
   useEffect(() => {
-    fetchResources(false);
+    fetchResources('initial');
+  }, [fetchResources, status]);
+
+  // Tự động làm mới định kỳ khi container đang RUNNING và tab đang hiển thị
+  useEffect(() => {
+    if (status !== 'RUNNING') return;
+
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      fetchResources('auto');
+    }, AUTO_REFRESH_MS);
+
+    return () => window.clearInterval(timer);
   }, [fetchResources, status]);
 
   const effectiveCpuLimit = data?.cpuLimitCores ?? cpuLimit;
@@ -87,22 +126,27 @@ export default function DatabaseResourceUsage({
       })
     : null;
 
+  const autoRefreshMinutes = Math.round(AUTO_REFRESH_MS / 60_000);
+
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <h3 className="text-sm font-semibold text-gray-900">Sử dụng tài nguyên</h3>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {updatedText && (
             <span className="inline-flex items-center gap-1.5 text-xs text-gray-400">
               <Clock3 className="w-3.5 h-3.5" />
               Cập nhật lúc {updatedText}
+              {status === 'RUNNING' && (
+                <span>• Tự làm mới mỗi {autoRefreshMinutes} phút</span>
+              )}
             </span>
           )}
           <button
             type="button"
             disabled={refreshing || loading || status === 'CREATING'}
-            onClick={() => fetchResources(true)}
+            onClick={() => fetchResources('manual')}
             className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 transition"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
@@ -119,7 +163,7 @@ export default function DatabaseResourceUsage({
           </span>
           <button
             type="button"
-            onClick={() => fetchResources(false)}
+            onClick={() => fetchResources('initial')}
             className="font-medium underline"
           >
             Thử lại
@@ -145,9 +189,7 @@ export default function DatabaseResourceUsage({
           <div>
             <div className="flex justify-between mb-1">
               <span>Memory used ({ramPercent.toFixed(1)}%)</span>
-              <span>
-                {ramUsedGb.toFixed(2)} / {effectiveRamLimit} GB
-              </span>
+              <span>{formatUsagePair(ramUsedGb, effectiveRamLimit)}</span>
             </div>
             <div className="h-1.5 bg-gray-700 rounded-full overflow-hidden">
               <div
@@ -175,9 +217,7 @@ export default function DatabaseResourceUsage({
           <div>
             <div className="flex justify-between mb-1">
               <span>Storage used ({storagePercent.toFixed(1)}%)</span>
-              <span>
-                {effectiveUsedStorage.toFixed(2)} / {effectiveStorageLimit} GB
-              </span>
+              <span>{formatUsagePair(effectiveUsedStorage, effectiveStorageLimit)}</span>
             </div>
             <div className="h-1.5 bg-gray-700 rounded-full overflow-hidden">
               <div
@@ -285,7 +325,7 @@ export default function DatabaseResourceUsage({
                     return (
                       <div
                         key={point.timestamp}
-                        className="flex-1 h-full flex flex-col justify-end items-center min-w-[26px]"
+                        className="flex-1 h-full flex flex-col justify-end items-center min-w-7"
                         title={`${point.label} — CPU: ${point.cpuPercent}% | RAM: ${point.ramPercent}%`}
                       >
                         <span className="text-[10px] text-gray-300 mb-1">
@@ -308,7 +348,7 @@ export default function DatabaseResourceUsage({
                 {history.map((point) => (
                   <div
                     key={`label-${point.timestamp}`}
-                    className="flex-1 text-center text-[10px] text-gray-400 truncate min-w-[26px]"
+                    className="flex-1 text-center text-[10px] text-gray-400 truncate min-w-7"
                   >
                     {point.label}
                   </div>
