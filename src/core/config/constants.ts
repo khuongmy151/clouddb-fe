@@ -14,4 +14,9 @@ export const UI_CONFIG = {
   /** Ngưỡng phần trăm đổi màu cảnh báo tài nguyên */
   USAGE_WARN_PERCENT: 70,
   USAGE_DANGER_PERCENT: 85,
+
+  /** Cấu hình luồng Quên mật khẩu OTP */
+  OTP_LENGTH: 6,
+  OTP_RESEND_COOLDOWN_SECONDS: 60,
+  PASSWORD_MIN_LENGTH: 6,
 } as const;
