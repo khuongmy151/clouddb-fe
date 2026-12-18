@@ -1,10 +1,18 @@
-// src/features/admin/Users.tsx
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Plus, Pencil, Trash2, Lock, Unlock, Loader2, AlertCircle } from 'lucide-react';
 import { UI_CONFIG } from '../../core/config/constants';
 import { userApi } from './api/userApi';
 import type { UserResponse } from './types/user';
+import BanUserModal from './components/users/BanUserModal';
+import ConfirmUnbanModal from './components/users/ConfirmUnbanModal';
+import ConfirmDeleteUserModal from './components/users/ConfirmDeleteUserModal';
+
+type ModalState =
+  | { type: 'none' }
+  | { type: 'ban'; user: UserResponse }
+  | { type: 'unban'; user: UserResponse }
+  | { type: 'delete'; user: UserResponse };
 
 export default function Users() {
   const [search, setSearch] = useState('');
@@ -20,8 +28,31 @@ export default function Users() {
   const [totalElements, setTotalElements] = useState(0);
   const pageSize = UI_CONFIG.DEFAULT_PAGE_SIZE;
 
-  const [deletingUser, setDeletingUser] = useState<string | null>(null);
+  const [modalState, setModalState] = useState<ModalState>({ type: 'none' });
+  const [modalSubmitting, setModalSubmitting] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+
   const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((type: 'success' | 'error', text: string) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setActionMessage({ type, text });
+    toastTimerRef.current = window.setTimeout(() => {
+      setActionMessage(null);
+      toastTimerRef.current = null;
+    }, UI_CONFIG.TOAST_DURATION_MS);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
@@ -56,43 +87,69 @@ export default function Users() {
     setPage(0);
   }, [search, roleFilter, statusFilter]);
 
-  const handleDelete = async (username: string) => {
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa người dùng "${username}"?`)) return;
-    setDeletingUser(username);
+  const openModal = (nextState: ModalState) => {
+    setModalError(null);
+    setModalSubmitting(false);
+    setModalState(nextState);
+  };
+
+  const closeModal = () => {
+    if (modalSubmitting) return;
+    setModalError(null);
+    setModalState({ type: 'none' });
+  };
+
+  const handleConfirmBan = async (banReason: string) => {
+    if (modalState.type !== 'ban') return;
+    const targetUser = modalState.user;
+
+    setModalSubmitting(true);
+    setModalError(null);
     try {
-      await userApi.deleteUser(username);
-      setActionMessage({ type: 'success', text: `Đã xóa người dùng "${username}"` });
-      fetchUsers();
+      await userApi.banUser(targetUser.username, banReason);
+      setModalSubmitting(false);
+      setModalState({ type: 'none' });
+      showToast('success', `Đã khóa tài khoản "${targetUser.username}"`);
+      await fetchUsers();
     } catch (err: any) {
-      setActionMessage({
-        type: 'error',
-        text: err.response?.data?.message || 'Xóa người dùng thất bại',
-      });
-    } finally {
-      setDeletingUser(null);
-      setTimeout(() => setActionMessage(null), UI_CONFIG.TOAST_DURATION_MS);
+      setModalError(err.response?.data?.message || 'Khóa tài khoản thất bại, vui lòng thử lại.');
+      setModalSubmitting(false);
     }
   };
 
-  const handleToggleBan = async (user: UserResponse) => {
+  const handleConfirmUnban = async () => {
+    if (modalState.type !== 'unban') return;
+    const targetUser = modalState.user;
+
+    setModalSubmitting(true);
+    setModalError(null);
     try {
-      if (user.status === 'ACTIVE') {
-        const reason = window.prompt(`Nhập lý do khóa tài khoản "${user.username}":`);
-        if (!reason || !reason.trim()) return;
-        await userApi.banUser(user.username, reason.trim());
-        setActionMessage({ type: 'success', text: `Đã khóa tài khoản "${user.username}"` });
-      } else {
-        await userApi.unbanUser(user.username);
-        setActionMessage({ type: 'success', text: `Đã mở khóa tài khoản "${user.username}"` });
-      }
-      fetchUsers();
+      await userApi.unbanUser(targetUser.username);
+      setModalSubmitting(false);
+      setModalState({ type: 'none' });
+      showToast('success', `Đã mở khóa tài khoản "${targetUser.username}"`);
+      await fetchUsers();
     } catch (err: any) {
-      setActionMessage({
-        type: 'error',
-        text: err.response?.data?.message || 'Thao tác thất bại',
-      });
-    } finally {
-      setTimeout(() => setActionMessage(null), UI_CONFIG.TOAST_DURATION_MS);
+      setModalError(err.response?.data?.message || 'Mở khóa tài khoản thất bại, vui lòng thử lại.');
+      setModalSubmitting(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (modalState.type !== 'delete') return;
+    const targetUser = modalState.user;
+
+    setModalSubmitting(true);
+    setModalError(null);
+    try {
+      await userApi.deleteUser(targetUser.username);
+      setModalSubmitting(false);
+      setModalState({ type: 'none' });
+      showToast('success', `Đã xóa người dùng "${targetUser.username}"`);
+      await fetchUsers();
+    } catch (err: any) {
+      setModalError(err.response?.data?.message || 'Xóa người dùng thất bại, vui lòng thử lại.');
+      setModalSubmitting(false);
     }
   };
 
@@ -199,81 +256,96 @@ export default function Users() {
 
               {!loading &&
                 !error &&
-                users.map((user) => (
-                  <tr key={user.id} className="hover:bg-gray-50">
-                    <td className="px-4 py-3 text-gray-500">{user.id}</td>
-                    <td className="px-4 py-3 font-medium text-gray-900 flex items-center gap-2">
-                      {user.avatar && (
-                        <img
-                          src={user.avatar}
-                          alt={user.username}
-                          className="w-7 h-7 rounded-full bg-gray-100"
-                        />
-                      )}
-                      {user.username}
-                    </td>
-                    <td className="px-4 py-3 text-gray-700">{user.fullname}</td>
-                    <td className="px-4 py-3 text-gray-600">{user.email}</td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
-                          user.role === 'ADMIN'
-                            ? 'bg-purple-100 text-purple-700'
-                            : 'bg-blue-100 text-blue-700'
-                        }`}
-                      >
-                        {user.role}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
-                          user.status === 'ACTIVE'
-                            ? 'bg-emerald-100 text-emerald-700'
-                            : 'bg-red-100 text-red-700'
-                        }`}
-                      >
-                        {user.status === 'ACTIVE' ? 'Hoạt động' : 'Bị khóa'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <Link
-                          to={`/users/edit/${user.username}`}
-                          className="p-1.5 text-blue-600 hover:bg-blue-50 rounded"
-                          title="Sửa"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </Link>
+                users.map((user) => {
+                  const isDeletingCurrent =
+                    modalState.type === 'delete' &&
+                    modalState.user.username === user.username &&
+                    modalSubmitting;
 
-                        <button
-                          onClick={() => handleDelete(user.username)}
-                          disabled={deletingUser === user.username}
-                          className="p-1.5 text-red-600 hover:bg-red-50 rounded disabled:opacity-50"
-                          title="Xóa"
+                  return (
+                    <tr key={user.id} className="hover:bg-gray-50">
+                      <td className="px-4 py-3 text-gray-500">{user.id}</td>
+                      <td className="px-4 py-3 font-medium text-gray-900 flex items-center gap-2">
+                        {user.avatar && (
+                          <img
+                            src={user.avatar}
+                            alt={user.username}
+                            className="w-7 h-7 rounded-full bg-gray-100"
+                          />
+                        )}
+                        {user.username}
+                      </td>
+                      <td className="px-4 py-3 text-gray-700">{user.fullname}</td>
+                      <td className="px-4 py-3 text-gray-600">{user.email}</td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
+                            user.role === 'ADMIN'
+                              ? 'bg-purple-100 text-purple-700'
+                              : 'bg-blue-100 text-blue-700'
+                          }`}
                         >
-                          {deletingUser === user.username ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            <Trash2 className="w-4 h-4" />
-                          )}
-                        </button>
+                          {user.role}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
+                            user.status === 'ACTIVE'
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : 'bg-red-100 text-red-700'
+                          }`}
+                        >
+                          {user.status === 'ACTIVE' ? 'Hoạt động' : 'Bị khóa'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <Link
+                            to={`/users/edit/${user.username}`}
+                            className="p-1.5 text-blue-600 hover:bg-blue-50 rounded"
+                            title="Sửa"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </Link>
 
-                        <button
-                          onClick={() => handleToggleBan(user)}
-                          className="p-1.5 text-amber-600 hover:bg-amber-50 rounded"
-                          title={user.status === 'ACTIVE' ? 'Khóa' : 'Mở khóa'}
-                        >
-                          {user.status === 'ACTIVE' ? (
-                            <Lock className="w-4 h-4" />
-                          ) : (
-                            <Unlock className="w-4 h-4" />
-                          )}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                          <button
+                            type="button"
+                            onClick={() => openModal({ type: 'delete', user })}
+                            disabled={isDeletingCurrent}
+                            className="p-1.5 text-red-600 hover:bg-red-50 rounded disabled:opacity-50"
+                            title="Xóa"
+                          >
+                            {isDeletingCurrent ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Trash2 className="w-4 h-4" />
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openModal(
+                                user.status === 'ACTIVE'
+                                  ? { type: 'ban', user }
+                                  : { type: 'unban', user }
+                              )
+                            }
+                            className="p-1.5 text-amber-600 hover:bg-amber-50 rounded"
+                            title={user.status === 'ACTIVE' ? 'Khóa' : 'Mở khóa'}
+                          >
+                            {user.status === 'ACTIVE' ? (
+                              <Lock className="w-4 h-4" />
+                            ) : (
+                              <Unlock className="w-4 h-4" />
+                            )}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
             </tbody>
           </table>
         </div>
@@ -317,6 +389,30 @@ export default function Users() {
           </div>
         </div>
       </div>
+
+      <BanUserModal
+        user={modalState.type === 'ban' ? modalState.user : null}
+        error={modalState.type === 'ban' ? modalError : null}
+        submitting={modalState.type === 'ban' && modalSubmitting}
+        onClose={closeModal}
+        onConfirm={handleConfirmBan}
+      />
+
+      <ConfirmUnbanModal
+        user={modalState.type === 'unban' ? modalState.user : null}
+        error={modalState.type === 'unban' ? modalError : null}
+        submitting={modalState.type === 'unban' && modalSubmitting}
+        onClose={closeModal}
+        onConfirm={handleConfirmUnban}
+      />
+
+      <ConfirmDeleteUserModal
+        user={modalState.type === 'delete' ? modalState.user : null}
+        error={modalState.type === 'delete' ? modalError : null}
+        submitting={modalState.type === 'delete' && modalSubmitting}
+        onClose={closeModal}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

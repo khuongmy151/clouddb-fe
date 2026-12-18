@@ -14,15 +14,20 @@ axiosClient.interceptors.response.use(
     return response;
   },
   (error) => {
-    if (error.response?.status === 401 || error.response?.status === 403) {
-      // Xóa bất kỳ dấu vết nào của user trong localStorage (nếu có)
+    const status = error.response?.status;
+    const requestUrl: string = error.config?.url ?? '';
+    const isAuthMeRequest = requestUrl.includes('/auth/me');
+
+    // Chỉ ép về /login khi 401 (hết phiên/chưa đăng nhập) và không phải check /auth/me để tránh loop
+    if (status === 401 && !isAuthMeRequest) {
       localStorage.removeItem('user');
 
-      // Chỉ chuyển hướng nếu chưa ở trang login để tránh loop
       if (window.location.pathname !== '/login') {
         window.location.href = '/login';
       }
     }
+
+    // 403 là thiếu quyền / bị từ chối thao tác: để component (modal/toast) tự xử lý, không đá khỏi trang
     return Promise.reject(error);
   }
 );
