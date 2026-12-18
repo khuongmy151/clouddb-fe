@@ -240,11 +240,10 @@ export default function DatabaseDetail() {
 
       {actionMessage && (
         <div
-          className={`rounded-xl border px-4 py-3 text-sm flex items-center justify-between gap-3 ${
-            actionMessage.type === 'error'
+          className={`rounded-xl border px-4 py-3 text-sm flex items-center justify-between gap-3 ${actionMessage.type === 'error'
               ? 'border-red-200 bg-red-50 text-red-700'
               : 'border-amber-200 bg-amber-50 text-amber-800'
-          }`}
+            }`}
         >
           <div className="flex items-center gap-2">
             {actionMessage.type === 'error' ? (
@@ -348,11 +347,10 @@ export default function DatabaseDetail() {
             <button
               type="button"
               onClick={() => setActiveTab('overview')}
-              className={`py-3 text-sm font-medium border-b-2 transition ${
-                activeTab === 'overview'
+              className={`py-3 text-sm font-medium border-b-2 transition ${activeTab === 'overview'
                   ? 'text-blue-600 border-blue-600'
                   : 'text-gray-500 border-transparent hover:text-gray-700'
-              }`}
+                }`}
             >
               Overview
             </button>
@@ -362,22 +360,20 @@ export default function DatabaseDetail() {
                 setActiveTab('log');
                 setHasOpenedLogTab(true);
               }}
-              className={`py-3 text-sm font-medium border-b-2 transition ${
-                activeTab === 'log'
+              className={`py-3 text-sm font-medium border-b-2 transition ${activeTab === 'log'
                   ? 'text-blue-600 border-blue-600'
                   : 'text-gray-500 border-transparent hover:text-gray-700'
-              }`}
+                }`}
             >
               Log
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('backup')}
-              className={`py-3 text-sm font-medium border-b-2 transition ${
-                activeTab === 'backup'
+              className={`py-3 text-sm font-medium border-b-2 transition ${activeTab === 'backup'
                   ? 'text-blue-600 border-blue-600'
                   : 'text-gray-500 border-transparent hover:text-gray-700'
-              }`}
+                }`}
             >
               Backup
             </button>
@@ -527,16 +523,21 @@ export default function DatabaseDetail() {
 
       <DeleteDatabaseModal
         isOpen={showDeleteModal}
+        databaseId={db.id}
         databaseName={db.name}
-        isDeleting={deleting}
-        error={deleteError}
+        databaseStatus={db.status}
         onCancel={() => {
           if (deleting) return;
           setShowDeleteModal(false);
           setDeleteError(null);
         }}
-        onConfirm={handleDeleteDatabase}
+        onDeleted={() => {
+          setShowDeleteModal(false);
+          setDeleteError(null);
+          navigate('/databases', { replace: true });
+        }}
       />
+
     </div>
   );
 }

@@ -187,3 +187,30 @@ export const DATABASE_STATUS_META: Record<
     dotClass: 'bg-red-500',
   },
 };
+
+export type DeleteDatabaseOtpResponse = {
+  requiresOtp: boolean;
+  maskedEmail: string;
+  expirationMinutes: number;
+  cooldownSeconds: number;
+  message: string;
+};
+
+export const requestDeleteDatabaseOtp = async (
+  databaseId: number
+): Promise<DeleteDatabaseOtpResponse> => {
+  const { data } = await axiosClient.post<DeleteDatabaseOtpResponse>(
+    `/databases/${databaseId}/delete-otp`
+  );
+  return data;
+};
+
+export const deleteDatabase = async (
+  databaseId: number,
+  otp?: string
+): Promise<void> => {
+  await axiosClient.delete(`/databases/${databaseId}`, {
+    data: otp ? { otp } : undefined,
+  });
+};
+
