@@ -36,3 +36,11 @@ export interface UserQueryParams {
   sortBy?: string;
   sortDir?: 'asc' | 'desc';
 }
+
+export interface DeleteUserOtpResponse {
+  otpRequired: boolean;
+  maskedEmail: string;
+  expirationMinutes: number;
+  resendCooldownSeconds: number;
+  message: string;
+}

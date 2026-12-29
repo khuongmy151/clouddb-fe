@@ -170,11 +170,10 @@ export default function Users() {
       {/* Thông báo Action */}
       {actionMessage && (
         <div
-          className={`p-3 rounded-lg text-sm ${
-            actionMessage.type === 'success'
+          className={`p-3 rounded-lg text-sm ${actionMessage.type === 'success'
               ? 'bg-emerald-50 text-emerald-700'
               : 'bg-red-50 text-red-700'
-          }`}
+            }`}
         >
           {actionMessage.text}
         </div>
@@ -279,22 +278,20 @@ export default function Users() {
                       <td className="px-4 py-3 text-gray-600">{user.email}</td>
                       <td className="px-4 py-3">
                         <span
-                          className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
-                            user.role === 'ADMIN'
+                          className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${user.role === 'ADMIN'
                               ? 'bg-purple-100 text-purple-700'
                               : 'bg-blue-100 text-blue-700'
-                          }`}
+                            }`}
                         >
                           {user.role}
                         </span>
                       </td>
                       <td className="px-4 py-3">
                         <span
-                          className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${
-                            user.status === 'ACTIVE'
+                          className={`inline-flex px-2 py-0.5 rounded text-xs font-medium ${user.status === 'ACTIVE'
                               ? 'bg-emerald-100 text-emerald-700'
                               : 'bg-red-100 text-red-700'
-                          }`}
+                            }`}
                         >
                           {user.status === 'ACTIVE' ? 'Hoạt động' : 'Bị khóa'}
                         </span>
@@ -369,11 +366,10 @@ export default function Users() {
               <button
                 key={i}
                 onClick={() => setPage(i)}
-                className={`px-3 py-1 border rounded ${
-                  page === i
+                className={`px-3 py-1 border rounded ${page === i
                     ? 'bg-blue-600 text-white border-blue-600'
                     : 'border-gray-300 hover:bg-gray-50'
-                }`}
+                  }`}
               >
                 {i + 1}
               </button>
@@ -408,10 +404,12 @@ export default function Users() {
 
       <ConfirmDeleteUserModal
         user={modalState.type === 'delete' ? modalState.user : null}
-        error={modalState.type === 'delete' ? modalError : null}
-        submitting={modalState.type === 'delete' && modalSubmitting}
         onClose={closeModal}
-        onConfirm={handleConfirmDelete}
+        onDeleted={async (deletedUsername) => {
+          setModalState({ type: 'none' });
+          showToast('success', `Đã xóa người dùng "${deletedUsername}"`);
+          await fetchUsers();
+        }}
       />
     </div>
   );

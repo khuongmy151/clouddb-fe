@@ -69,9 +69,9 @@ export default function App() {
         </Route>
       </Route>
 
-      {/* Mặc định chuyển về login */}
-      <Route path="/" element={<Navigate to="/login" replace />} />
-      <Route path="*" element={<Navigate to="/login" replace />} />
+      {/* Mặc định chuyển về trang chủ (dashboard) */}
+      <Route path="/" element={<Navigate to="/dashboard" replace />} />
+      <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
   );
 }

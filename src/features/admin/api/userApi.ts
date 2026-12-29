@@ -5,7 +5,8 @@ import type {
   UserResponse, 
   CreateUserRequest, 
   UpdateUserRequest, 
-  UserQueryParams 
+  UserQueryParams,
+  DeleteUserOtpResponse
 } from '../types/user';
 
 export const userApi = {
@@ -33,9 +34,16 @@ export const userApi = {
     return data;
   },
 
+  requestDeleteOtp: async (username: string): Promise<DeleteUserOtpResponse> => {
+    const { data } = await axiosClient.post(`/users/${username}/delete-otp`);
+    return data;
+  },
+
   // Xóa user
-  deleteUser: async (username: string): Promise<void> => {
-    await axiosClient.delete(`/users/${username}`);
+  deleteUser: async (username: string, otp?: string): Promise<void> => {
+    await axiosClient.delete(`/users/${username}`, {
+      data: otp ? { otp } : undefined,
+    });
   },
 
   // Lấy profile của chính mình
