@@ -8,7 +8,7 @@ export default function Login() {
   const navigate = useNavigate();
   const { user, loading: authLoading, setUser } = useAuth(); // 🔥 lấy thêm loading + user
   const [showPassword, setShowPassword] = useState(false);
-  const [form, setForm] = useState({ username: '', password: '', remember: false });
+  const [form, setForm] = useState({ username: '', password: '' });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -123,16 +123,7 @@ export default function Login() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.remember}
-                  onChange={(e) => setForm({ ...form, remember: e.target.checked })}
-                  className="w-4 h-4 rounded border-gray-300 text-blue-600"
-                  disabled={loading}
-                />
-              </label>
+            <div className="flex items-center justify-end">
               <Link to="/forgot-password" className="text-sm text-blue-600 hover:underline">
                 Quên mật khẩu?
               </Link>
